@@ -1,5 +1,7 @@
 # AI 黑客松知识库
 
+[团队项目档案](https://github.com/ljr746736-byte/gitt/blob/archive/t032-project-20261204/project-records/README.md) · [两位队友的推送同步配置](team-sync/README.md)
+
 记录团队在 T032 新品定价项目中遇到的问题、找到的答案和参考依据。
 
 ## 我们要回答的问题
