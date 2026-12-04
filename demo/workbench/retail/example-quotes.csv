@@ -1,0 +1,2 @@
+source_name,source_type,source_url,raw_record_id,collected_at,product_name,brand,category,specification,listed_price,promotion_price,shipping_fee,currency,region,confidence,is_simulated,style_code,verified,condition
+补充价签样本,模拟挂牌,,SIM-006,2026-12-04T12:00:00+08:00,重磅圆领 T 恤,南湾,短袖上装,藏蓝 / M / 240g,65,,0,CNY,海口,匹配,true,NW-T24,true,普通售价
