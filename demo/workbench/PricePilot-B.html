@@ -13,14 +13,15 @@ main{max-width:1240px;margin:auto;padding:34px 34px 44px}.heading{display:flex;a
 @media(max-width:850px){.layout{grid-template-columns:255px minmax(0,1fr);gap:12px}.card{padding:16px}.top,main{padding-left:18px;padding-right:18px}.top{gap:12px}.offline{display:none}.feedback-grid{grid-template-columns:1fr 1.2fr}}
 @media(max-width:670px){.top{height:auto;min-height:70px;flex-wrap:wrap;gap:0;padding-top:10px}.brand{width:100%;font-size:18px}.brand small{font-size:12px}nav{height:42px;gap:12px}nav button{padding:4px 0;font-size:14px}.layout,.feedback-grid,.split{grid-template-columns:1fr}.heading{align-items:start}.hero{padding:18px}.money{font-size:50px}main{padding:20px 12px}.tablewrap th,.tablewrap td{padding-left:4px;padding-right:4px}.help{font-size:12px}.hero p{max-width:100%}}
 .case-strip{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 20px}.case-strip button{padding:8px 18px;background:#fff;border:1px solid #c8dbd0;color:var(--green);border-radius:30px;font-weight:650}.case-strip button[aria-pressed=true]{background:var(--green);color:#fff}.pitch-grid{display:grid;grid-template-columns:minmax(290px,0.85fr) minmax(330px,1.15fr);gap:18px;align-items:start}#pxVerdict{font-size:clamp(27px,3vw,40px);margin:8px 0 12px}#pitch .hero p{max-width:95%}@media(max-width:700px){.pitch-grid{grid-template-columns:1fr}nav{gap:10px}nav button{font-size:13px}}
+#priceList,#itemName{height:42px}#useQuotes{margin-top:6px}#originType{max-width:230px}.hero .money{font-variant-numeric:tabular-nums}.hero .money small{font-size:.42em}body{font-size:16px}#work .heading h1{font-size:clamp(28px,3.5vw,44px)}input[type=checkbox]{width:auto}#confirmed:empty{display:none}
 </style>
 </head>
 <body>
 <header><div class="top"><div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>价有据 <small>PricePilot</small></div>
-<nav aria-label="功能导航"><button data-tab="pitch" aria-current="page">调价诊断</button><button data-tab="work">试价工作台</button><button data-tab="review">经营复盘</button><button data-tab="source">数据与依据</button></nav><span class="offline">本机离线版</span></div></header>
+<nav aria-label="功能导航"><button data-tab="work" aria-current="page">试价工作台</button><button data-tab="pitch">调价诊断</button><button data-tab="review">经营复盘</button><button data-tab="source">数据与依据</button></nav><span class="offline">本机离线版</span></div></header>
 <main>
 <div id="storageWarning" class="message" role="status" hidden>浏览器无法保存本地记录。当前页面可继续试用，关闭后记录可能丢失。</div>
-<section id="pitch">
+<section id="pitch" hidden>
 <div class="heading"><div><h1>三天没出单，要从 29 元降价吗？</h1><p class="sub">海口小店 · 帆布笔袋 · 三天成交 0 件。换一组经营记录，看看哪条证据会改变决定。</p></div><span class="tag sand">模拟试销</span></div>
 <div class="case-strip" role="group" aria-label="切换经营记录"><button data-case="quiet" aria-pressed="true">客流少</button><button data-case="stock" aria-pressed="false">中途缺货</button><button data-case="compare" aria-pressed="false">有对照试价</button></div>
 <div class="pitch-grid">
@@ -30,18 +31,22 @@ main{max-width:1240px;margin:auto;padding:34px 34px 44px}.heading{display:flex;a
 <p class="note">每件变动成本 10 元，参考 C 线笔袋样本。两档使用相同费率（0%）；访客、库存和成交记录均为演示输入。</p>
 </div>
 <div><div class="hero"><div class="kicker">根据当前记录，下一步</div><h2 id="pxVerdict" aria-live="polite"></h2><p id="pxReason"></p><div class="stats"><div><span>29 元档 · 每百访客贡献</span><b id="pxA">—</b></div><div><span>24 元档 · 每百访客贡献</span><b id="pxB">—</b></div></div></div>
-<div class="card"><h2>店主怎么验证</h2><p id="pxNext" class="sub"></p><div class="actions"><button id="pxTransfer" class="primary" hidden>把 24 元带入试价工作台 →</button></div><p class="note" id="pxRule"></p></div></div></div>
+<div class="card"><h2>店主怎么验证</h2><p id="pxNext" class="sub"></p><div class="actions"><button id="pxTransfer" class="primary" hidden>把 24 元带入试价工作台</button></div><p class="note" id="pxRule"></p></div></div></div>
 </section>
 
-<section id="work" hidden>
-<div class="heading"><div><h1>新品试价工作台</h1><p class="sub">输入经营条件，对比 19、24、29 元，决定先试哪个价。</p></div><span class="tag sand">演示商品</span></div>
+<section id="work">
+<div class="heading"><div><h1 id="workTitle">新品卖 19 元，还是 29 元？</h1><p class="sub">选一个试卖价，算清要卖多少件，收摊后用当天的账验证。</p></div></div>
 <div class="layout">
 <form id="params" class="card fields" onsubmit="return false"><h2>经营条件</h2>
-<label class="field">商品<select id="product"><option value="bakery">烘焙新品 · 定价情景样本</option><option value="pouch">帆布笔袋 · 门店销售样本</option></select></label>
+<label class="field">商品<select id="product"><option value="custom">自己的商品 · 可改名称和价格</option><option value="bakery">烘焙新品 · 定价情景样本</option><option value="pouch">帆布笔袋 · 门店销售样本</option></select></label>
+<label class="field" id="nameField">商品名称及规格<input id="itemName" value="手作椰子饼 · 4 枚装" required maxlength="60"></label>
 <div class="pair"><label class="field">进货成本（元/件）<input id="cost" type="number" min="0" max="100000" step=".01" required></label>
 <label class="field">其他变动成本<input id="extra" aria-label="其他变动成本（元/件）" type="number" min="0" max="100000" step=".01" required></label></div>
 <div class="pair"><label class="field">渠道费率（%）<input id="fee" type="number" min="0" max="99.99" step=".01" required></label>
 <label class="field">本期固定成本（元）<input id="fixed" type="number" min="0" max="1000000" step=".01" required></label></div>
+<label class="field">候选售价（元，用逗号分开）<input id="priceList" value="19，24，29" required maxlength="120"></label>
+<button class="textBtn" type="button" id="useQuotes" hidden>加入队友样本中的 26 元挂牌价</button>
+<label class="field" id="floorBase">最高档假设一天能卖几件？<input id="baseline" type="number" value="5" min="1" max="100000" step="1" required></label>
 <hr>
 <label class="field">需求依据<select id="evidence"><option value="sim">使用模拟需求情景</option><option value="none">暂缺需求依据</option></select></label>
 <div class="field" id="ruleLabel">经营取向</div><div class="rule" role="radiogroup" aria-labelledby="ruleLabel"><label><input type="radio" name="rule" value="base_case" checked><span>中性销量预期</span></label><label><input type="radio" name="rule" value="maximin"><span>最差情景优先</span></label></div>
@@ -51,9 +56,10 @@ main{max-width:1240px;margin:auto;padding:34px 34px 44px}.heading{display:flex;a
 <div class="hero"><div class="kicker" id="recTitle">建议先试</div><div class="money" id="recMoney">…</div><p id="reason" aria-live="polite">正在本机启动定价引擎。</p><div class="stats"><div><span>覆盖变动成本的最低售价</span><b id="floor">—</b></div><div><span id="scoreLabel">方案依据</span><b id="policy">—</b></div></div></div>
 <div class="card"><div class="panelhead"><h2>候选价比较</h2><span class="meta">人民币 / 每期</span></div>
 <div class="tablewrap"><table><thead><tr><th>试卖价</th><th>单件贡献</th><th>预计销量</th><th>预计收益</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p class="note" id="tableNote"></p><div class="actions"><button class="primary" id="confirm" disabled>确认试卖</button><span class="help">仅在本机登记决定，实际改价由店主操作。</span></div>
+<p class="note" id="tableNote"></p>
+<label class="field">保存为<select id="originType"><option value="practice">演练记录</option><option value="shop">我的门店记录</option></select></label><div class="actions"><button class="primary" id="confirm" disabled>确认试卖</button><span class="help">仅在本机登记决定，实际改价由店主操作。</span></div>
 <p class="status" id="confirmed" aria-live="polite"></p>
-<details id="assistant"><summary>问试价助手</summary><div class="actions" id="questions"><button class="secondary" data-ask="gap">19 元要多卖几件？</button><button class="secondary" data-ask="missing">还缺哪些数据？</button></div><p id="reply" class="receipt" role="status" hidden></p><span class="help">离线规则助手，根据本次计算结果答复。</span></details>
+<details id="assistant"><summary>问试价助手</summary><div class="actions" id="questions"><button class="secondary" data-ask="gap">低价要卖多少件才能追平？</button><button class="secondary" data-ask="missing">还缺哪些数据？</button></div><p id="reply" class="receipt" role="status" hidden></p><span class="help">离线规则助手，根据本次计算结果答复。</span></details>
 </div></div></div>
 </section>
 <section id="review" hidden>
@@ -66,18 +72,18 @@ main{max-width:1240px;margin:auto;padding:34px 34px 44px}.heading{display:flex;a
 <div class="pair"><label class="field">优惠与退款合计（元）<input id="deduct" type="number" min="0" step=".01" value="0" required></label>
 <label class="field">是否中途售罄<select id="stock"><option value="unknown">尚未记录</option><option value="no">未售罄</option><option value="yes">已售罄</option></select></label></div>
 <label style="display:flex;gap:7px;align-items:flex-start;margin-top:13px;font-size:13px"><input id="comparable" type="checkbox">该日的渠道、时段和促销条件可与其他试价日比较</label><div class="actions"><button class="primary" type="submit">保存反馈并复盘</button></div><p id="fbMsg" class="status" aria-live="polite"></p></form>
-<div class="card"><div class="linehead"><h2>复盘记录</h2><span class="meta" id="entryCount"></span></div><div id="journal"></div></div>
+<div class="card"><div class="linehead"><h2>复盘记录</h2><span class="meta" id="entryCount"></span></div><div class="actions"><button class="secondary" id="exportReport" type="button">导出本次试卖记录</button></div><div id="journal"></div></div>
 </div></section>
 <section id="source" class="sources" hidden><div class="heading"><div><h1>数据与依据</h1><p class="sub">同一份建议可以追溯到商品样本、定价规则和商家的选择。</p></div></div>
 <div class="split"><div class="card"><div class="linehead"><h2>定价规则</h2><span class="tag">孙香玉 · A 线</span></div>
-<p>在本机运行队友的 Python 引擎，先核算成本底线，再按选定规则比较三个售价。结果说明使用本地规则生成。</p>
+<p>在本机运行队友的 Python 引擎，先核算成本底线，再比较店主输入的候选售价。结果说明使用本地规则生成。</p>
 <p>烘焙样本在 24 元的保守、中性、乐观需求分别是 35、45、55 件，对应价格弹性假设为 −1.6、−1.2、−0.8。试算默认货源充足。</p>
-<a href="https://github.com/sunhuizhangai-oss/price-pilot/blob/1be9d4f84ee0ee95601a49a0b29c6bd1ab40c719/backend/pricing_engine/engine.py" target="_blank" rel="noreferrer">查看引擎源码 ↗</a></div>
+<a href="https://github.com/sunhuizhangai-oss/price-pilot/blob/1be9d4f84ee0ee95601a49a0b29c6bd1ab40c719/backend/pricing_engine/engine.py" target="_blank" rel="noreferrer">查看引擎源码</a></div>
 <div class="card"><div class="linehead"><h2>经营数据</h2><span class="tag">李书赫 · C 线</span></div><p>笔袋样本覆盖两个营业日。可以用净实收减去变动成本对账。笔袋的试价页默认仅核算成本；手动启用需求情景后，使用界面标注的演示假设。</p>
-<p id="listingNote"></p><a href="https://github.com/xuyame1978-create/PricePilot/tree/a139921fcf8d48e9d81a50d4c8068ef72c7f6466/data/samples" target="_blank" rel="noreferrer">查看原始 CSV ↗</a></div></div>
+<p id="listingNote"></p><a href="https://github.com/xuyame1978-create/PricePilot/tree/a139921fcf8d48e9d81a50d4c8068ef72c7f6466/data/samples" target="_blank" rel="noreferrer">查看原始 CSV</a></div></div>
 <div class="card wide"><div class="panelhead"><h2>帆布笔袋销售对账</h2><span class="tag sand">队友模拟数据</span></div>
 <div class="tablewrap"><table><thead><tr><th>营业日</th><th>售价</th><th>销量</th><th>净实收</th><th>变动成本</th><th>扣除变动成本后</th></tr></thead><tbody id="sourceRows"></tbody></table></div><p class="note">这两天缺少访客数和缺货记录。仅凭这两行还无法判断哪个价格更好。</p>
-<p class="note">纪嘉瑞负责输入校验、调用定价工具、解释结果、店主确认及复盘记录。</p><a href="https://github.com/ljr746736-byte/gitt/blob/8878a11582ebb87937d05ea427d5baace72faf97/docs/GITHUB_PROJECT_REVIEW.md" target="_blank" rel="noreferrer">查看 B 线开源选型记录 ↗</a>
+<p class="note">纪嘉瑞负责输入校验、调用定价工具、解释结果、店主确认及复盘记录。</p><a href="https://github.com/ljr746736-byte/gitt/blob/8878a11582ebb87937d05ea427d5baace72faf97/docs/GITHUB_PROJECT_REVIEW.md" target="_blank" rel="noreferrer">查看 B 线开源选型记录</a>
 <details><summary>本机运行组件与许可</summary><p>计算引擎版本 1be9d4f。浏览器内的 Python 运行时为 Brython 3.13.2。</p><pre id="notices" style="white-space:pre-wrap;max-height:150px;overflow:auto"></pre></details></div></section>
 <noscript>请在 Edge 或 Chrome 中打开此文件并启用 JavaScript。</noscript>
 </main>
@@ -379,8 +385,32 @@ const money = n => '¥' + Number(n).toLocaleString('zh-CN',{minimumFractionDigit
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const products = {bakery:'烘焙新品', pouch:'帆布笔袋'};
 const defaults = {bakery:{cost:6,extra:1,fee:5,fixed:80,evidence:'sim'},pouch:{cost:10,extra:0,fee:0,fixed:0,evidence:'none'}};
+defaults.custom={cost:12,extra:0,fee:0,fixed:0,evidence:'none'};
+function itemLabel(trial){return trial.p.itemName || products[trial.product] || '自定义商品';}
+function recordKind(t){return t.p.originType==='shop'?'门店记录':t.p.originType==='practice'?'演练记录':'旧版记录';}
+function sameItem(a,b){return a.product===b.product && itemLabel(a)===itemLabel(b) && recordKind(a)===recordKind(b);}
+function candidatePrices(){
+    const tokens=$('priceList').value.trim().split(/[，,、\s]+/);
+    if(tokens.length<2 || tokens.length>8 || tokens.some(t=>!/^\d+(?:\.\d{1,2})?$/.test(t) || Number(t)<=0 || Number(t)>100000)) return [];
+    const values=tokens.map(Number);
+    return new Set(values).size===values.length?values.sort((a,b)=>a-b):[];
+}
+function threshold(p){
+    const low=p.prices[0], high=p.prices.at(-1);
+    // Both margins have the same denominator, so their ratio can be taken exactly in integer units.
+    const keep=10000-Math.round(p.fee*100), cost=Math.round((p.cost+p.extra)*100)*10000;
+    const numerator=price=>BigInt(Math.round(price*100)*keep-cost);
+    const lowMargin=numerator(low), highMargin=numerator(high);
+    if(lowMargin<=0n||highMargin<=0n)return null;
+    const total=highMargin*BigInt(p.baseline);
+    return {low,high,n:String((total+lowMargin-1n)/lowMargin),contribution:Number(total)/1000000};
+}
+function thresholdText(p){
+    const g=threshold(p);
+    return g?'假设 '+g.high+' 元卖 '+p.baseline+' 件，合计贡献 '+money(g.contribution)+'。卖 '+g.low+' 元至少需要 '+g.n+' 件才能追平。两档使用相同的固定成本。':'最低档的单件贡献不足以比较追平销量。请调整候选价或成本。';
+}
 const key = 'pricepilot-b-workbench-v1';
-let db = {trials:[],entries:[]}, memoryOnly = false, engineReady = false, activePage = 'pitch';
+let db = {trials:[],entries:[]}, memoryOnly = false, engineReady = false, activePage = 'work';
 let proposal = null, selected = null, lastConfirmed = null;
 
 function readData(){
@@ -413,13 +443,18 @@ function setView(tab){
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.tab)));
 function parameters(){
-    return {product:$('product').value, cost:$('cost').valueAsNumber, extra:$('extra').valueAsNumber,
+    return {product:$('product').value, itemName:$('product').value==='custom'?$('itemName').value.trim():products[$('product').value],
+        prices:candidatePrices(),baseline:$('baseline').valueAsNumber,originType:$('originType').value,cost:$('cost').valueAsNumber, extra:$('extra').valueAsNumber,
         fee:$('fee').valueAsNumber, fixed:$('fixed').valueAsNumber, evidence:$('evidence').value,
         rule:document.querySelector('[name="rule"]:checked').value};
 }
 function tool(name,params){return JSON.parse(window.workbench_tool(name,JSON.stringify(params)));}
 function resetProduct(){
-    const d=defaults[$('product').value]; for(const k of Object.keys(d))$(k).value=d[k];
+    const chosen=$('product').value, custom=chosen==='custom';
+    $('nameField').hidden=!custom;$('itemName').disabled=!custom;
+    $('useQuotes').hidden=chosen!=='pouch';$('evidence').disabled=custom;
+    $('priceList').value='19，24，29';$('baseline').value='5';
+    const d=defaults[chosen]; for(const k of Object.keys(d))$(k).value=d[k];
     document.querySelector('[name="rule"][value="base_case"]').checked=true;
     calculate();
 }
@@ -428,15 +463,19 @@ function calcMessage(title,reason){
     $('floor').textContent='—'; $('policy').textContent='—';$('rows').replaceChildren();$('tableNote').textContent='';
 }
 function calculate(){
+    $('priceList').setCustomValidity(candidatePrices().length?'':'请输入 2 至 8 个不同的正数，最多两位小数。');
+    $('itemName').setCustomValidity($('itemName').value.trim()?'':'请填写商品名称及规格。');
     $('reply').hidden=true;$('reply').textContent='';proposal=null;selected=null;$('confirm').disabled=true;$('confirmed').replaceChildren();
     const p=parameters();
-    $('assumption').textContent=p.evidence==='none'?'有销量依据前可先看单件贡献，手动选一个可行价格试卖。':
+    $('workTitle').textContent=p.prices.length?'新品卖 '+p.prices[0]+' 元，还是 '+p.prices.at(-1)+' 元？':'新品试价工作台';
+
+    $('assumption').textContent=p.evidence==='none'?'先算覆盖成本的底价与追平销量。选择一个价格试卖后，再用实际销量复核。':
        (p.product==='bakery'?'烘焙案例的销量和价格弹性来自 A 线模拟。':'笔袋使用 B 线另设的模拟情景，未从两天账目估计需求。');
     document.querySelectorAll('[name="rule"]').forEach(x=>x.disabled=p.evidence==='none');
     if(!engineReady) return;
     if(!$('params').checkValidity()){
         const bad=$('params').querySelector(':invalid');
-        calcMessage('待补经营条件','请检查「'+(bad.getAttribute('aria-label')||bad.parentElement.textContent.trim())+'」后再比较。');
+        calcMessage('待补经营条件','请检查「'+(bad.getAttribute('aria-label')||bad.parentElement.textContent.trim())+'」后再比较。'+(bad.validity.customError?bad.validationMessage:''));
         return;
     }
     let result;
@@ -449,10 +488,11 @@ function calculate(){
     $('floor').textContent=money(Math.ceil(result.floor*100-1e-8)/100);
     const base=p.rule==='base_case';
     $('policy').textContent=p.evidence==='none'?'仅核算成本':base?'中性销量预期':'最差情景优先';
-    $('recTitle').textContent=rec!==null?'建议先试':feasible.length?'先选一个价格试卖':'当前没有可行候选价';
-    $('recMoney').innerHTML=rec!==null?'<small>¥</small>'+rec:'—';
-    if(!feasible.length){$('reason').textContent='三个价位均低于成本底线。先核对成本与费率，再决定是否更换试价区间。';}
-    else if(rec===null){$('reason').textContent='目前只有成本依据。请选择一个候选价小范围试卖，并记录访客数、销量和缺货情况。';}
+    const gap=threshold(p);
+    $('recTitle').textContent=rec!==null?'建议先试':feasible.length&&gap?p.prices[0]+' 元档要追平，至少要卖':feasible.length?'选择一个价格试卖':'当前没有可行候选价';
+    $('recMoney').innerHTML=rec!==null?'<small>¥</small>'+rec:feasible.length&&gap?gap.n+' <small>件</small>':'—';
+    if(!feasible.length){$('reason').textContent='所有候选价均低于成本底线。先核对成本与费率，再决定是否更换试价区间。';}
+    else if(rec===null){$('reason').textContent=thresholdText(p)+' 真实销量需要试卖验证。';}
     else{
         const best=result.rows.find(r=>r.price===rec);
         $('reason').textContent='在这组模拟需求下，'+(base?'按中性销量计算':'按每个售价最差的情景比较')+'，'+rec+' 元的预计本期收益最高，为 '+money(best.score)+'。';
@@ -475,12 +515,7 @@ $('questions').onclick=e=>{
         answer=proposal.p.evidence==='none'?'先记录同一商品试卖时的价格、净实收、访客数、库存和促销。缺少销量依据时，表里只显示单件贡献。':
             '当前销量来自模拟情景。试卖时请记录每个价位的访客、销量、优惠、退款和缺货情况，用它们检验假设。';
     }else{
-        const [low,,high]=proposal.result.rows;
-        if(!low.allowed||!high.allowed||low.unit<=0)answer='19 元单件贡献不足或低于底线，先核对成本。当前无法用这两个价做追平比较。';
-        else{
-            const count=Math.ceil((high.unit*5-1e-8)/low.unit);
-            answer='假设 29 元卖出 5 件，合计单件贡献为 '+money(high.unit*5)+'。在相同费用口径下，19 元至少要卖出 '+count+' 件才能追平。这是试卖门槛，实际销量仍要记录。';
-        }
+        answer=thresholdText(proposal.p);
     }
     $('reply').textContent=answer;$('reply').hidden=false;
 };
@@ -496,10 +531,22 @@ $('confirm').onclick=async()=>{
     const stamp=JSON.stringify([p,price,today()]);
     const trial={id:makeId(),stamp,date:today(),product:p.product,price,p,engine:'1be9d4f',recommended:proposal.result.recommend,rows:proposal.result.rows};
     await change(()=>{const previous=db.trials.find(x=>x.stamp===stamp); if(previous)lastConfirmed=previous.id;else{db.trials.push(trial);lastConfirmed=trial.id;}});
-    $('confirmed').replaceChildren(document.createTextNode('已登记 '+products[p.product]+' · ¥'+price+'。 '));
-    const go=document.createElement('button');go.className='textBtn';go.textContent='去录营业反馈 →';go.onclick=()=>setView('review');$('confirmed').append(go);
+    $('confirmed').replaceChildren(document.createTextNode('已登记 '+itemLabel(trial)+' · ¥'+price+'。 '));
+    const go=document.createElement('button');go.className='textBtn';go.textContent='去录营业反馈';go.onclick=()=>setView('review');$('confirmed').append(go);
 };
 $('product').onchange=resetProduct;
+$('useQuotes').onclick=()=>{
+    const values=candidatePrices();
+    if(!values.length){$('priceList').reportValidity();return;}
+    const sample=JSON.parse($('sampleData').textContent);
+    const quotes=sample.listings.map(r=>Number(r.listed_price));
+    $('priceList').value=[...new Set([...values,...quotes])].sort((a,b)=>a-b).join('，');
+    calculate();
+};
+$('originType').onchange=()=>{
+    if(proposal)proposal.p.originType=$('originType').value;
+    $('confirmed').replaceChildren();
+};
 $('params').addEventListener('input',e=>{if(e.target.id!=='product')calculate();});
 $('trial').onchange=()=>{lastConfirmed=$('trial').value;$('fbMsg').textContent='';renderJournal();};
 function renderReview(){
@@ -507,11 +554,11 @@ function renderReview(){
     $('noTrials').hidden=any; $('reviewBody').hidden=!any;
     if(!any)return;
     const id=lastConfirmed||$('trial').value;
-    $('trial').replaceChildren(...[...db.trials].reverse().map(t=>new Option(products[t.product]+' · ¥'+t.price+' · '+t.date+' · '+t.id.slice(-4),t.id)));
+    $('trial').replaceChildren(...[...db.trials].reverse().map(t=>new Option(recordKind(t)+' · '+itemLabel(t)+' · ¥'+t.price+' · '+t.date+' · '+t.id.slice(-4),t.id)));
     if(db.trials.some(t=>t.id===id))$('trial').value=id;
-    $('day').max=today();$('day').value||=today();renderJournal();
+    $('day').max=today();$('day').value||=today();$('fbMsg').textContent='';renderJournal();
 }
-function compatible(a,b){return a.product===b.product && ['cost','extra','fixed','fee'].every(k=>a.p[k]===b.p[k]);}
+function compatible(a,b){return sameItem(a,b) && ['cost','extra','fixed','fee'].every(k=>a.p[k]===b.p[k]);}
 function reviewSignal(trial){
     const groups=new Map();
     for(const e of db.entries){
@@ -530,15 +577,24 @@ function reviewSignal(trial){
     if(verdict.action==='hold')return '可比记录中，当前试价的每百访客贡献最高或并列。建议维持，再观察一轮。';
     return '可比记录中，¥'+best.price+' 的每百访客贡献较高（'+money(best.score)+'，当前价 '+money(current.score)+'）。建议下一轮小范围试卖该价。请回工作台重新确认。';
 }
+function againstBaseline(t,entry){
+    if(!t.p.prices?.length || !t.p.baseline)return '';
+    const high=t.p.prices.at(-1);
+    const baselineNet=Math.round(high*100)*t.p.baseline;
+    const target=baselineNet-Math.round(baselineNet*t.p.fee/100)-t.p.baseline*Math.round((t.p.cost+t.p.extra)*100);
+    if(target<=0)return '';
+    const delta=entry.margin-target;
+    return '与试卖前假设的 '+high+' 元 × '+t.p.baseline+' 件相比，当日贡献'+(delta===0?'刚好持平':(delta>0?'多 ':'少 ')+money(Math.abs(delta)/100))+'。';
+}
 function renderJournal(){
     const t=db.trials.find(t=>t.id===$('trial').value);if(!t)return;
     const entries=db.entries.filter(e=>e.trialId===t.id).sort((a,b)=>b.day.localeCompare(a.day));
-    $('entryCount').textContent=entries.length+' 条';
+    $('entryCount').textContent=recordKind(t)+' · '+entries.length+' 条';
     if(!entries.length){$('journal').innerHTML='<p class="empty">这份方案已确认试卖 ¥'+t.price+'。录入一个营业日的数据后，就能查看实收和复盘建议。</p>';return;}
     const signal=reviewSignal(t);
     $('journal').innerHTML=(signal?'<div class="receipt">'+esc(signal)+'</div>':'')+entries.map(e=>{
         const tip=e.stock==='yes'?'期间已售罄，实际需求可能更高。先记录缺货时段，再判断是否调价。':e.visits===null?'补记访客数。只有销量，无法区分客流不足和价格影响。':e.stock==='unknown'?'补记是否售罄，再选择相同渠道和促销条件的时段比较。':'先维持试价并积累可比记录。两档价格各有至少两天、100 位访客后再比较。';
-        return '<div class="journal-row"><div class="linehead"><h3>'+esc(e.day)+' · '+e.sold+' 件</h3><span class="tag">试卖 ¥'+t.price+'</span></div><p>净实收 '+money(e.net/100)+' · 扣变动成本与渠道费后 <strong>'+money(e.margin/100)+'</strong></p><p class="help">'+(signal?'':esc(tip))+'</p></div>';
+        return '<div class="journal-row"><div class="linehead"><h3>'+esc(e.day)+' · '+e.sold+' 件</h3><span class="tag">试卖 ¥'+t.price+'</span></div><p>净实收 '+money(e.net/100)+' · 扣变动成本与渠道费后 <strong>'+money(e.margin/100)+'</strong></p><p>'+esc(againstBaseline(t,e))+'</p><p class="help">'+(signal?'':esc(tip))+'</p></div>';
     }).join('');
 }
 $('feedbackForm').onsubmit=async e=>{
@@ -554,10 +610,34 @@ $('feedbackForm').onsubmit=async e=>{
     const entry={trialId:t.id,day,sold,visits,deduct,stock,net,margin,comparable:$('comparable').checked};
     let added=false;
     await change(()=>{
-        if(db.entries.some(x=>x.day===day && db.trials.find(a=>a.id===x.trialId)?.product===t.product && db.trials.find(a=>a.id===x.trialId)?.price===t.price))return;
+        if(db.entries.some(x=>x.day===day && db.trials.some(a=>a.id===x.trialId && sameItem(a,t) && a.price===t.price)))return;
         db.entries.push(entry);added=true;
     });
     $('fbMsg').textContent=added?'反馈已保存。':'同一商品、价格和营业日已有记录，未重复计入。';renderJournal();
+};
+$('exportReport').onclick=()=>{
+    const t=db.trials.find(t=>t.id===$('trial').value);
+    if(!t)return;
+    const entries=db.entries.filter(e=>e.trialId===t.id).sort((a,b)=>a.day.localeCompare(b.day));
+    const cc=t.p, title=itemLabel(t).replace(/[\r\n]/g,' ');
+    const lines=['# '+title+' · 试卖记录','',recordKind(t)+'，确认日期 '+t.date+'，试卖价 '+money(t.price)+'。','',
+      '每件进货成本 '+money(cc.cost)+'，其他变动成本 '+money(cc.extra)+'，渠道费率 '+cc.fee+'%，本期固定成本 '+money(cc.fixed)+'。'];
+    if(cc.prices){lines.push('', '候选价 '+cc.prices.join(' / ')+' 元。'+thresholdText(cc));}
+    if(cc.evidence==='sim')lines.push('', '定价分析使用模拟需求情景。');
+    lines.push('', '## 营业反馈','');
+    if(!entries.length)lines.push('尚未录入营业结果。');
+    else{
+        lines.push('| 日期 | 件数 | 访客 | 售罄 | 优惠与退款 | 净实收 | 扣除变动成本及渠道费后的贡献 |','| --- | ---: | ---: | --- | ---: | ---: | ---: |');
+        for(const e of entries){
+            lines.push('| '+[e.day,e.sold,e.visits??'未记',({yes:'是',no:'否',unknown:'未记'})[e.stock],money(e.deduct/100),money(e.net/100),money(e.margin/100)].join(' | ')+' |');
+        }
+        lines.push('', '本方案已记录总贡献 '+money(entries.reduce((s,e)=>s+e.margin,0)/100)+'，尚未扣除固定成本。');
+        for(const e of entries){const delta=againstBaseline(t,e);if(delta)lines.push('',e.day+' '+delta);}
+        const signal=reviewSignal(t);if(signal)lines.push('',signal);
+    }
+    const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/markdown;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='PricePilot-'+t.date+'-'+t.id.slice(-6)+'.md';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
 window.addEventListener('storage',e=>{if(e.key===key){readData();if(activePage==='review')renderReview();}});
 function showSources(){
@@ -1255,7 +1335,7 @@ def workbench_tool(operation, payload):
             return json.dumps(action)
         except ValueError:
             return json.dumps({"blocked": True})
-    prices = [19, 24, 29]
+    prices = req.get("prices", [19, 24, 29])
     constraints = PriceConstraints(min_unit_contribution=0)
     floor = derive_price_floor(costs, constraints)
     result = {"floor": floor, "recommend": None, "rows": []}
