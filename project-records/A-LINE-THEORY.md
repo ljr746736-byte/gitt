@@ -14,3 +14,7 @@
 | 定价引擎 API 契约 | [docs/ENGINE_API.md](https://github.com/sunhuizhangai-oss/price-pilot/blob/d4695a887410884613c468dc8e64642fb5efd53f/docs/ENGINE_API.md) |
 
 在这个提交中，已跟踪的 8 个文件全部是 Markdown。引擎契约可供 B 线对齐成本、价格下限、需求情景及可行性判断；此版本没有附带可执行实现、测试文件或单独的 GPT 聊天原文。
+
+## 2026-12-04 第二次同步 · 计算引擎已提交
+
+上游新增了 [Python 定价引擎](https://github.com/sunhuizhangai-oss/price-pilot/blob/5c760f04647f89f5235b7c4b75da2ede3ff01020/backend/pricing_engine/engine.py)、[11 个单元测试方法](https://github.com/sunhuizhangai-oss/price-pilot/blob/5c760f04647f89f5235b7c4b75da2ede3ff01020/tests/test_pricing_engine.py)、[新品冷启动场景示例](https://github.com/sunhuizhangai-oss/price-pilot/blob/5c760f04647f89f5235b7c4b75da2ede3ff01020/examples/cold_start_demo.py)及自动测试工作流。引擎包含单位经济核算、价格上下限、盈亏平衡和需求情景函数。本档案快照更新到 `5c760f0`；该提交的 [GitHub Python tests 运行](https://github.com/sunhuizhangai-oss/price-pilot/actions/runs/47290043944) 显示成功。这是队友本身的代码测试记录，与团队仓库跨库同步的联调结果分别记录。
