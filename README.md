@@ -17,6 +17,7 @@
 
 ## T032 · GitHub 开源研究（B 线）
 
+- [先读结论：10 个开源项目给定价产品的启发](knowledge/知识/开源项目给定价产品的启发.md)
 - [10 个开源项目比较与源码证据](docs/GITHUB_PROJECT_REVIEW.md)
 - [48 小时技术选型与团队交接](docs/TECH_STACK_DECISION.md)
 - [七层系统架构与联调字段](docs/SYSTEM_ARCHITECTURE.md)
