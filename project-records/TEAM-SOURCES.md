@@ -2,7 +2,7 @@
 
 | 研究线 | 来源证据 | 状态 |
 |---|---|---|
-| A · 孙香玉 · 定价理论 | [团队任务书](originals/TEAM_TASKS.md)列明职责，尚缺提交地址 | 待队友提供仓库、分支、PR 或文件链接 |
+| A · 孙香玉 · 定价理论 | [A 线同步记录](A-LINE-THEORY.md) · [归档快照](team-sources/pricepilot-theory) · [队友最新版本](https://github.com/sunhuizhangai-oss/price-pilot/tree/main) | 定价研究、数学模型和引擎接口文档已归档。当前未找到 GPT 原文或引擎代码 |
 | B · 纪嘉瑞 · GitHub 与工程 | [开源项目](../docs/GITHUB_PROJECT_REVIEW.md)与提交 60485b4 | 已归档 |
 | C · 李书赫 · 数据来源与采集 | [C 线同步记录](C-LINE-DATA.md) · [固定来源快照](team-sources/pricepilot-data) · [队友最新版本](https://github.com/xuyame1978-create/PricePilot/tree/main) | 3 份设计文档、2 份模拟 CSV 已同步。GPT 原文与实采程序待补 |
 
