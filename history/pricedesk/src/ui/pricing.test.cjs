@@ -1,0 +1,13 @@
+const assert = require("node:assert/strict");
+const { compare } = require("./pricing.js");
+const base={name:"测试",goal:"profit",buy:"9",pack:"1",ship:"2",fee:"0",a:"19",b:"29",comps:"25，28，32",baseQty:"5",v0:"100",n0:"10",v1:"8",n1:"0",comparable:true};
+const run=(patch={},review=false)=>compare({...base,...patch},review);
+assert.equal(run().title,"先试卖 29 元");assert.deepEqual(run().amounts,[700,1700]);assert.equal(run().needed,13);
+assert.equal(run({goal:"volume"}).title,"先试卖 19 元");assert.equal(run({fee:"5"}).amounts[0],605);
+assert.equal(run({},true).title,"暂缓调价");assert.equal(run({v1:100,n1:5},true).title,"下一轮试卖 29 元");
+assert.equal(run({v1:100,n1:5,goal:"volume"},true).title,"下一轮试卖 19 元");
+assert.equal(run({v1:100,n1:5,comparable:false},true).title,"暂缓调价");
+assert.equal(run({buy:"40"}).needed,null);assert.equal(run({buy:"40"}).title,"先调整成本或候选价");
+assert.equal(run({v0:0,n0:0},true).rows[0].per100,null);assert.throws(()=>run({n1:9},true));assert.throws(()=>run({fee:101}));
+assert.equal(run({comps:""}).median,null);assert.equal(run({comps:"20,26"}).median,2300);assert.throws(()=>run({buy:""}));
+console.log("定价与复盘用例通过");

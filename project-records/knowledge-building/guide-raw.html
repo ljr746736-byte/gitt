@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>用 GitHub 建知识库</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<h1 id="用-github-搭一个别人也能维护的知识库">用 GitHub 搭一个别人也能维护的知识库</h1>
+<p><strong>完成标志</strong>　交接时，对方能从首页查到一个真实问题的答案、点回原始资料，并独立提交下一次修改。这个流程适用于项目交接、个人学习笔记和小团队操作手册。</p>
+<h2 id="1-先拿一份资料写出第一条知识">1　先拿一份资料，写出第一条知识</h2>
+<p>对方带来一份允许入库的资料，例如一份活动报名说明。问他「你希望别人打开知识库，第一件能查到什么？」假如他回答「报名截止后怎么改信息？」，就把它写成条目标题。如果原说明没提及，写「待确认」并记录该向谁核实。</p>
+<table>
+<thead>
+<tr class="header">
+<th>位置</th>
+<th>本次要填的东西</th>
+<th>完成后怎样检查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>资料/</td>
+<td>原文件或网址、来源编号、日期、使用范围</td>
+<td>另一人能打开原件</td>
+</tr>
+<tr class="even">
+<td>知识/</td>
+<td>一个问题、一句短答、依据、适用边界</td>
+<td>答案中的数字或结论能查回原文</td>
+</tr>
+<tr class="odd">
+<td>决策/</td>
+<td>谁在何时确认了什么，还有什么待定</td>
+<td>后来者看得懂当时为什么这么做</td>
+</tr>
+<tr class="even">
+<td>README.md</td>
+<td>项目名称、读者、常见问题到条目的链接</td>
+<td>从首页点两下能到原始资料</td>
+</tr>
+</tbody>
+</table>
+<p>做第二条时，复制「模板/知识条目.md」到「知识」目录，按问题改文件名，再把链接加回首页。新文件使用 UTF-8 和 .md 扩展名。</p>
+<h2 id="跟视频用-vs-code-做一遍">跟视频用 VS Code 做一遍</h2>
+<p>电脑先安装 Git for Windows 和 VS Code。打开 VS Code 的终端，输入 <code>git --version</code>，看到版本号即可开始。若提交时提示需要作者信息，可在当前仓库终端运行 <code>git config user.name "你的显示名"</code> 和 <code>git config user.email "你的提交邮箱"</code>。</p>
+<table>
+<thead>
+<tr class="header">
+<th>顺序</th>
+<th>在哪里操作</th>
+<th>看到什么才算完成</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>克隆</td>
+<td>按 Ctrl + Shift + P，输入 <code>Git: Clone</code>，粘贴对方仓库的 HTTPS 地址，选本地父目录，点 Open</td>
+<td>左下角显示当前分支，资源管理器显示仓库已有文件</td>
+</tr>
+<tr class="even">
+<td>开分支</td>
+<td>在已克隆的项目中按 Ctrl + Shift + P，选 <code>Git: Create Branch</code>，输入 <code>docs/knowledge-base</code></td>
+<td>左下角出现新分支名</td>
+</tr>
+<tr class="odd">
+<td>录入与整理</td>
+<td>将准备好的知识库文件夹复制进仓库。编辑首页、条目与来源，按 Ctrl + S</td>
+<td>左侧「源代码管理」出现本次有变化的文件</td>
+</tr>
+<tr class="even">
+<td>暂存与提交</td>
+<td>按 Ctrl + Shift + G，检查每个文件的差异，点文件旁的 +，填写提交说明，点 Commit（提交）</td>
+<td>源代码管理图形或历史里出现本次提交</td>
+</tr>
+<tr class="odd">
+<td>推送</td>
+<td>点 Publish Branch（发布分支）。同一分支后续更新可点 Sync Changes（同步更改）</td>
+<td>GitHub 网页的分支选择器里出现该分支和新文件</td>
+</tr>
+<tr class="even">
+<td>审核</td>
+<td>在 GitHub 点 Compare &amp; pull request，base 选默认分支，compare 选刚刚发布的分支。创建后请同伴查看 Files changed，再合并</td>
+<td>合并请求显示 Merged，网页默认分支能打开新条目</td>
+</tr>
+<tr class="odd">
+<td>同步</td>
+<td>回 VS Code，点左下角分支名切回默认分支，在命令面板执行 <code>Git: Pull</code></td>
+<td>本地默认分支也能打开刚合并的知识条目</td>
+</tr>
+</tbody>
+</table>
+<p>若远端仓库完全空白，先在 GitHub 网页添加 README.md 并提交，使默认分支有第一个版本，再克隆。已存有文件的仓库直接从「克隆」开始。下文还列有 GitHub Desktop 的按钮，选用一种客户端即可。</p>
+<h2 id="2-用对方自己的账号建仓再克隆到电脑">2　用对方自己的账号建仓，再克隆到电脑</h2>
+<ul>
+<li><strong>已有仓库</strong>。打开目标仓库，复制绿色 Code 按钮里的 HTTPS 地址，直接克隆。</li>
+<li><strong>给别人新建</strong>。请对方登录自己的 GitHub，点 New repository，填写仓库名，按其意愿选择可见性，首次建库可以勾选 Add a README file，点 Create repository。若你要持续维护私有库，由对方在 Settings 的协作者设置中邀请你的独立账号。</li>
+<li><strong>图形界面克隆</strong>。打开 GitHub Desktop，选 File → Clone repository → URL，粘贴仓库地址。Local path 选一个空的仓库目录，点 Clone。如果电脑上已克隆过这个仓库，选 File → Add local repository，选择已有克隆目录。</li>
+<li>克隆完成，用 Repository → Show in Explorer 打开真正的本地仓库。也可从 Repository 菜单选择外部编辑器，用 VS Code 编辑 Markdown。默认分支名称可在 GitHub 网页的分支选择框确认，后文以 main 举例。</li>
+</ul>
+<h2 id="3-放入资料提交推送">3　放入资料，提交，推送</h2>
+<ol type="1">
+<li>将交付包中的「通用知识库模板」改成对方的项目名，例如「活动报名知识库」，把这个整个目录复制到刚克隆的仓库里。使用已填好的项目实例时，复制该实例目录。这样原仓库首页及其他文件均可保留。</li>
+<li>填好第 1 步的四项。若希望从仓库根首页进入，打开克隆目录最外层的 README.md，在末尾追加一行 Markdown 链接，例如 <code>[进入活动报名知识库](活动报名知识库/README.md)</code>。文件不存在时新建。</li>
+<li>打开 GitHub Desktop 的 Changes。勾选这次要收录的文件，查看右侧差异，在 Summary 填「建立知识库首页并收录第一条资料」，点 Commit to main。History 里应能看到这次提交。</li>
+<li>点 Push origin。在 GitHub 网页刷新，打开首页链接，检查知识条目和它引用的来源。如果默认分支要求审查，从第 4 节新建分支开始，提交到分支后通过合并请求进入默认分支。</li>
+</ol>
+<h2 id="4-让第二个人完成一次更新">4　让第二个人完成一次更新</h2>
+<ol type="1">
+<li><strong>取最新版本</strong>　队友在自己的电脑克隆同一仓库，或在已有副本点 Fetch origin，若有更新再点 Pull origin。私有库需要相应访问权限。</li>
+<li><strong>建分支</strong>　在默认分支点 Current branch → New branch，命名为 docs/first-update。从这里开始修改。</li>
+<li><strong>编辑知识</strong>　在 VS Code 里为一条知识补上新来源、更正过时的答案，或标出适用范围。更新资料目录和首页中受影响的链接。</li>
+<li><strong>保存变更</strong>　回到 GitHub Desktop，检查 Changes，填写本次修改原因，点 Commit to docs/first-update。首次上传该分支点 Publish branch，后续提交点 Push origin。</li>
+<li><strong>提出合并</strong>　打开 GitHub 网页，点 Compare &amp; pull request。若未出现提示，进入 Pull requests → New pull request，base 选默认分支，compare 选 docs/first-update。说明「改了哪个答案、依据在哪、请核对什么」，点 Create pull request。</li>
+<li><strong>审核并合并</strong>　请维护者点 Files changed，打开引用来源，核对事实和链接。有问题就回原分支修改并再次推送；确认后由有权限的人点 Merge pull request 和确认按钮。若仓库设有审批或检查规则，按页面提示完成。</li>
+<li><strong>同步验收</strong>　队友切回默认分支，点 Fetch origin → Pull origin。两个人从首页重新打开同一条知识，能看到合并后的内容。需要全新验证时，用另一空目录重新克隆一次。</li>
+</ol>
+<h2 id="5-教对方处理一次错误">5　教对方处理一次错误</h2>
+<ul>
+<li><strong>已经推错了一条结论</strong>。GitHub Desktop → History，找到那次提交，右键 Revert Changes in Commit，核对产生的反向提交，再推送。共享库由此保留错误和更正的可追踪记录。受保护的分支通过新分支和合并请求提交更正。</li>
+<li><strong>两人改了同一行发生冲突</strong>。打开冲突文件，对照来源判断留下哪条表述，删除冲突标记，和作者核对后提交解决结果。两份资料各自有效时，在条目写清各自的适用范围。</li>
+<li><strong>别人看不到更新</strong>。依次看本地 History 是否已有提交、是否已推送、网页处于哪个分支、合并请求是否已合并，以及对方是否有私有仓库访问权限。</li>
+</ul>
+<h2 id="6-交给别人时怎么教">6　交给别人时怎么教</h2>
+<p>先让对方提供一份资料。你演示把它登记、写成条目并提交。换对方操作，让他从首页找到答案、改一个细节、建立分支并发起合并请求。你审核，他在自己的电脑拉取。这次成功后，把账号、维护人和下次更新触发条件写进库中。</p>
+<table>
+<thead>
+<tr class="header">
+<th>交付检查</th>
+<th>可见结果</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>能查</td>
+<td>从首页走到答案，再走到来源</td>
+</tr>
+<tr class="even">
+<td>能改</td>
+<td>对方自己产生了一次有说明的提交</td>
+</tr>
+<tr class="odd">
+<td>能审</td>
+<td>合并请求里看得到具体改动与依据</td>
+</tr>
+<tr class="even">
+<td>能恢复</td>
+<td>能找到旧版本或演示反向提交</td>
+</tr>
+<tr class="odd">
+<td>能接手</td>
+<td>另一份新克隆也能打开相同条目</td>
+</tr>
+</tbody>
+</table>
+<h2 id="对照原视频">对照原视频</h2>
+<p>下面的时间是对应讲解中可定位的画面，便于回看。</p>
+<table>
+<thead>
+<tr class="header">
+<th>约在</th>
+<th>教程画面</th>
+<th>知识库里的用途</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>00:30、02:30</td>
+<td>工作区、暂存区、本地与远程仓库</td>
+<td>区分保存文件、提交版本、推送到 GitHub</td>
+</tr>
+<tr class="even">
+<td>09:00、11:20、12:30</td>
+<td>VS Code 提交、提交 ID、revert</td>
+<td>查一条知识何时修改、怎样纠错</td>
+</tr>
+<tr class="odd">
+<td>15:00、18:00、20:00</td>
+<td>分支、worktree、合并冲突</td>
+<td>多人并行维护时用分支，遇冲突按来源核对</td>
+</tr>
+<tr class="even">
+<td>24:10、25:00、26:40</td>
+<td>建远程仓、克隆、同步</td>
+<td>把同一个知识库交给第二台电脑</td>
+</tr>
+<tr class="odd">
+<td>33:00、34:40、37:00</td>
+<td>fork、pull request、审阅</td>
+<td>对方有写权限可用同仓分支，允许 fork 的仓库也可从个人副本提变更</td>
+</tr>
+<tr class="even">
+<td>40:50</td>
+<td>rebase 的含义</td>
+<td>进阶整理个人分支历史，本次基础演练使用 merge</td>
+</tr>
+</tbody>
+</table>
+<h2 id="官方操作参考">官方操作参考</h2>
+<p><a href="https://code.visualstudio.com/docs/sourcecontrol/quickstart">VS Code 源代码管理</a> · <a href="https://docs.github.com/en/desktop/adding-and-cloning-repositories/cloning-a-repository-from-github-to-github-desktop">克隆仓库</a> · <a href="https://docs.github.com/en/desktop/making-changes-in-a-branch/managing-branches-in-github-desktop">创建分支</a> · <a href="https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop">提交修改</a> · <a href="https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request">发起合并请求</a> · <a href="https://docs.github.com/en/desktop/managing-commits/reverting-a-commit-in-github-desktop">撤回某次提交</a></p>
+</body>
+</html>

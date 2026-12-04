@@ -1,0 +1,6 @@
+[submodule "project-records/team-sources/pricepilot-data"]
+	path = project-records/team-sources/pricepilot-data
+	url = https://github.com/xuyame1978-create/PricePilot.git
+[submodule "project-records/team-sources/pricepilot-theory"]
+	path = project-records/team-sources/pricepilot-theory
+	url = https://github.com/sunhuizhangai-oss/price-pilot.git
