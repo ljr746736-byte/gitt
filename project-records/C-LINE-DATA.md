@@ -11,6 +11,12 @@
 | 挂牌样例 | [listing_observations.csv](https://github.com/xuyame1978-create/PricePilot/blob/a139921fcf8d48e9d81a50d4c8068ef72c7f6466/data/samples/listing_observations.csv) | 2 条模拟快照，共用货号标识，由采集时间区分 |
 | 门店样例 | [store_sales.csv](https://github.com/xuyame1978-create/PricePilot/blob/a139921fcf8d48e9d81a50d4c8068ef72c7f6466/data/samples/store_sales.csv) | 2 行模拟销售汇总，可复算两天的净销售额与贡献 |
 
+## 随时查看队友最新版本
+
+[打开 PricePilot 最新内容](https://github.com/xuyame1978-create/PricePilot/tree/main) · [查看最新提交与变动文件](https://github.com/xuyame1978-create/PricePilot/commits/main/) · [账号的公开仓库](https://github.com/xuyame1978-create?tab=repositories)
+
+以上入口直接打开队友在 GitHub 发布的内容。上表与团队库里的子模块指向本次核对过的特定提交，用于复查当时采用的样例。
+
 ## 实际复核
 
 4 行数据的 `is_simulated` 均为 true。同一模拟挂牌记录两次观察为 29 元和 26 元，表内没有销量。模拟门店按“标价 × 件数 − 优惠 − 退款”复算两天净销售额，分别为 180 元和 168 元，再扣变动成本分别得到 80 元和 98 元。两张表分属线上挂牌和线下经营，不能拼接成同一家店的定价实验。

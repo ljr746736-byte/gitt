@@ -4,7 +4,7 @@
 |---|---|---|
 | A · 孙香玉 · 定价理论 | [团队任务书](originals/TEAM_TASKS.md)列明职责，尚缺提交地址 | 待队友提供仓库、分支、PR 或文件链接 |
 | B · 纪嘉瑞 · GitHub 与工程 | [开源项目](../docs/GITHUB_PROJECT_REVIEW.md)与提交 60485b4 | 已归档 |
-| C · 李书赫 · 数据来源与采集 | [C 线同步记录](C-LINE-DATA.md) · [固定来源快照](team-sources/pricepilot-data) | 3 份设计文档、2 份模拟 CSV 已同步。GPT 原文与实采程序待补 |
+| C · 李书赫 · 数据来源与采集 | [C 线同步记录](C-LINE-DATA.md) · [固定来源快照](team-sources/pricepilot-data) · [队友最新版本](https://github.com/xuyame1978-create/PricePilot/tree/main) | 3 份设计文档、2 份模拟 CSV 已同步。GPT 原文与实采程序待补 |
 
 归档开始时，目标仓库只有 main 与首次 README 提交，没有 fork 或 PR。账号可访问的仓库列表也只见此仓。首次归档时的仓库公开检索按“价有据”及“T032 新品定价”没有定位到可确认的独立队友来源。
 
