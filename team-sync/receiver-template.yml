@@ -1,0 +1,33 @@
+name: Archive a teammate push
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Public PricePilot repository
+        required: true
+        type: choice
+        options:
+          - sunhuizhangai-oss/price-pilot
+          - xuyame1978-create/PricePilot
+      source_run:
+        description: Source Actions run ID (0 to verify the current snapshot)
+        required: true
+        type: string
+        default: '0'
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ljr746736-byte/gitt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read public source and update archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_SOURCE: ${{ inputs.source }}
+          SYNC_RUN: ${{ inputs.source_run }}
+        run: python3 team-sync/archive_push.py

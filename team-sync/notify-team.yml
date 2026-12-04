@@ -1,0 +1,30 @@
+name: Notify PricePilot team
+on: [push, workflow_dispatch]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch to team archive
+        env:
+          GH_TOKEN: ${{ secrets.PRICEPILOT_DISPATCH }}
+          SOURCE: ${{ github.repository }}
+          SOURCE_RUN: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the PRICEPILOT_DISPATCH Actions secret in this repository."
+            exit 1
+          fi
+          for delay in 0 4 12; do
+            sleep "$delay"
+            if jq -n --arg repo "$SOURCE" --arg run "$SOURCE_RUN" \
+                '{ref:"main",inputs:{source:$repo,source_run:$run}}' |
+              gh api --method POST \
+                repos/ljr746736-byte/gitt/actions/workflows/team-push-sync.yml/dispatches --input -; then
+              exit 0
+            fi
+          done
+          exit 1
