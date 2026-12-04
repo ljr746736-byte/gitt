@@ -22,3 +22,7 @@
 - [七层系统架构与联调字段](docs/SYSTEM_ARCHITECTURE.md)
 - [定价 Agent 的工具、护栏和人工确认](docs/AGENT_WORKFLOW.md)
 - [本地运行验证](demo/pricepilot/README.md) · [实测结果](demo/pricepilot/VERIFICATION.md)
+
+## 项目档案
+
+[从这里查看项目时间线、项目知识库、早期桌面原型、复用模板和命名讨论](PROGRESS.md)。

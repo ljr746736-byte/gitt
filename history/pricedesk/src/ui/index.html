@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>尺价 · 小店定价工作台</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand"><span class="brandmark" aria-hidden="true">尺</span><strong>尺价</strong><span class="divider"></span><span>小店定价工作台</span></div><button id="settings">模型设置</button></header>
+<main>
+<div class="heading"><div><h1>商品定价工作台</h1><p id="source">当前载入海南骑楼冰箱贴的演示数据，可直接修改。</p></div><div class="actions"><span id="saveStatus" aria-live="polite"></span><button id="save">保存到本机</button></div></div>
+<nav aria-label="工作模式"><button id="initial" aria-pressed="true">新品定价</button><button id="review" aria-pressed="false">销售复盘</button></nav>
+<div class="layout">
+<section class="panel inputs"><h2>商品与成本</h2>
+<div class="grid"><label>商品名称<input id="name" maxlength="70"></label><label>本次经营目标<select id="goal"><option value="profit">商品贡献优先</option><option value="volume">销量优先</option></select></label></div>
+<div class="grid"><label>进货成本（元/件）<input id="buy" type="number" step=".01" min="0"></label><label>包装（元/件）<input id="pack" type="number" step=".01" min="0"></label><label>商家承担运费（元/件）<input id="ship" type="number" step=".01" min="0"></label><label>平台费率（%）<input id="fee" type="number" step=".01" min="0" max="100"></label></div>
+<div class="rule"></div><h2>试卖方案</h2><div class="grid"><label>候选价 A（元）<input id="a" type="number" step=".01" min=".01"></label><label>候选价 B（元）<input id="b" type="number" step=".01" min=".01"></label></div>
+<label>同规格竞品标价（选填）<input id="comps" maxlength="300" placeholder="例如 25，28，32"></label>
+<label>预计按 B 价卖出的件数<input id="baseQty" type="number" min="1" step="1"></label>
+<div id="reviewInputs" hidden><div class="rule"></div><h2>两档实际销售记录</h2><p class="hint">每位访客最多购买一件。没有记录的档位填 0。</p><div class="grid"><label>A 档访客数<input id="v0" type="number" min="0" step="1"></label><label>A 档成交件数<input id="n0" type="number" min="0" step="1"></label><label>B 档访客数<input id="v1" type="number" min="0" step="1"></label><label>B 档成交件数<input id="n1" type="number" min="0" step="1"></label></div><label class="check"><input id="comparable" type="checkbox">两档渠道相同、时段相似，促销条件一致</label></div>
+</section>
+<div class="results"><section class="verdict"><div class="eyebrow"><span class="dot"></span><span id="kicker">首发试价建议</span></div><h2 id="decision"></h2><p id="reason"></p><div id="follow"></div></section>
+<section class="panel" id="numbers"><h2>价格测算</h2><table><thead><tr><th>按每件计算</th><th id="headA"></th><th id="headB"></th></tr></thead><tbody id="metrics"></tbody></table><p class="hint">单件贡献已扣除进货、包装、商家承担的运费及平台费，尚未扣除店铺固定开支。</p><div id="equivalent" class="equivalent"></div></section>
+<section class="panel gpt"><div class="gpthead"><h2>AI 经营解读</h2><button class="primary" id="explain">生成解读</button></div><p id="answer" aria-live="polite">生成时使用本次商品和测算结果。</p></section>
+</div></div>
+</main>
+<dialog id="config"><form method="dialog"><h2>模型设置</h2><p>选择本次演示使用的模型。云端密钥仅在本次运行期间使用。</p><label>模型服务<select id="provider"><option value="local">本机 Ollama</option><option value="openai">OpenAI GPT</option></select></label><label id="keyLabel">OpenAI API Key<input id="key" type="password" autocomplete="off" placeholder="输入新密钥"></label><label>模型名称<input id="model" maxlength="100" autocomplete="off"></label><p class="hint" id="keyStatus" aria-live="polite"></p><div class="buttons"><button id="cancel" type="button">取消</button><button type="button" class="primary" id="apply">应用设置</button></div></form></dialog>
+<script src="pricing.js"></script><script src="app.js"></script></body></html>
