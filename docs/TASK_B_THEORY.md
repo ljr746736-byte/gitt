@@ -4,7 +4,7 @@
 
 ![纪嘉瑞的 B 线任务图](figures/pricepilot-task-b.png)
 
-[下载试价工作台样品](../demo/workbench/PricePilot-B.html?raw=true)。保存 HTML 后用 Edge 或 Chrome 打开。选烘焙样本，切换经营取向，确认试卖，再登记营业反馈。样品采用模拟数据和离线规则解释。
+[下载试价工作台样品](../demo/workbench/PricePilot-B.html?raw=true)。保存 HTML 后用 Edge 或 Chrome 打开。首页可现场切换客流不足、缺货和对照试卖三组经营记录；修改输入即可复算并带入试价工作台。烘焙样本可切换经营取向，确认试卖后可登记营业反馈。样品采用模拟数据和离线规则解释。
 
 ## 我负责什么
 
