@@ -26,3 +26,5 @@
 ## 项目档案
 
 [从这里查看项目时间线、项目知识库、早期桌面原型、复用模板和命名讨论](PROGRESS.md)。
+
+[项目聊天、全部已取得的原始附件、教程视频与阶段成果](project-records/README.md) · [队友资料进度](project-records/TEAM-SOURCES.md)

@@ -1,0 +1,748 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>价有据 · T032 开源研究</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#202c29;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}header{background:#123f38;color:#fff}header>div,main,nav{max-width:1150px;margin:auto}header>div{padding:38px 24px}header p{color:#e2f2e8;margin:7px 0}.kicker{letter-spacing:.09em;color:#d3e3d3}main{padding:0 16px 40px}h1,h2,h3{line-height:1.35}header h1{font-size:clamp(28px,5vw,43px);margin:9px 0}article{margin:20px 0;padding:clamp(18px,4vw,40px);background:#fff;border:1px solid #dbdfd7;border-radius:10px}article h1{font-size:1.55rem;margin-top:0}article h2{font-size:1.23rem;margin-top:1.65em;color:#17584a}a{color:#086052;text-underline-offset:3px}nav{padding:18px 24px 0;display:flex;gap:9px;flex-wrap:wrap}nav a{padding:5px 10px;border:1px solid #bdcec2;border-radius:6px;text-decoration:none}.table{overflow:auto}table{border-collapse:collapse;min-width:600px;width:100%;font-size:.89rem}td,th{vertical-align:top;border:1px solid #d6ded8;padding:8px;min-width:5em}th{background:#edf3ec;text-align:left}pre{overflow:auto;padding:12px;background:#f2f5ef;border-radius:6px}code{overflow-wrap:anywhere}p,li{overflow-wrap:anywhere}
+@media print{nav{display:none}article{border:none;padding:0}.table{overflow:visible}table{font-size:8pt;min-width:0}body{background:white}}
+</style><header id="top"><div><div class="kicker">海口 AI 黑客松 · T032 · 2026-12-04</div><h1>价有据 · 开源项目研究</h1><p>10 个 GitHub 仓库、4 份工程文档，以及一个让商家确认后再继续的定价 Demo。</p></div></header>
+<nav><a href="#review">开源项目评审</a><a href="#stack">48 小时选型</a><a href="#system">系统架构</a><a href="#agent">定价与审批</a><a href="#demo">运行 Demo</a><a href="#verify">验证记录</a><a href="#handoff">传回 GitHub</a></nav><main>
+<article id="review">
+<h1>GitHub 开源项目评审 · 价有据 PricePilot</h1>
+<p>2026-12-04，T032，B 线。先看三个项目：AWS 的零售调价示例回答“同行怎么做”，LangGraph 回答“谁有权确认”，extruct 回答“页面上这条报价从哪里来”。涉及无成交历史的初始定价，再看价格敏感度问卷与牛油果优化示例。本文没有采用任何开源项目的演示售价作为商家的真实行情。</p>
+<h2>比较表</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>仓库链接</th>
+<th>许可证</th>
+<th>技术栈</th>
+<th>核心能力</th>
+<th>数据来源</th>
+<th>可复用部分</th>
+<th>运行验证</th>
+<th>风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS 零售动态定价 Demo</td>
+<td><a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo">仓库</a></td>
+<td>MIT-0</td>
+<td>Python、CDK、Bedrock AgentCore、DynamoDB</td>
+<td>多方案排序、成本护栏、按风险分派审批</td>
+<td>seed 脚本写入演示数据，文档明确 MCP 需求与弹性输入为模拟</td>
+<td><strong>参考</strong>方案对象、审批路由与测试。改为所有建议人工确认</td>
+<td>上游审批测试 29 项通过；未部署 AWS</td>
+<td>低风险会自动放行；需求预测不具备本地新品的真实数据基础</td>
+</tr>
+<tr>
+<td>LangGraph</td>
+<td><a href="https://github.com/langchain-ai/langgraph">仓库</a></td>
+<td>MIT</td>
+<td>Python、StateGraph、检查点</td>
+<td>持久化步骤、中断与恢复</td>
+<td>由调用方提供的状态</td>
+<td><strong>直接使用</strong>图、中断、SQLite 检查点</td>
+<td>安装 1.2.25，跨进程恢复通过</td>
+<td>恢复可能重跑中断节点，外部写入需要单独处理</td>
+</tr>
+<tr>
+<td>extruct</td>
+<td><a href="https://github.com/scrapinghub/extruct">仓库</a></td>
+<td>BSD-3-Clause</td>
+<td>Python、lxml、JSON-LD 等</td>
+<td>从已取得的 HTML 提取结构化元数据</td>
+<td>调用方提供的 HTML</td>
+<td><strong>直接使用</strong>提取器，自己做同款和规格过滤</td>
+<td>安装 0.18.0，5 条合成记录筛出 2 条</td>
+<td>不知道成交、运费或券后价；页面可能没有结构化报价</td>
+</tr>
+<tr>
+<td>pricesensitivitymeter</td>
+<td><a href="https://github.com/max-alletsee/pricesensitivitymeter">仓库</a></td>
+<td>MIT，DESCRIPTION 与 LICENSE 配套</td>
+<td>R、survey、ggplot2</td>
+<td>四问价格敏感度、曲线交点与可接受区间</td>
+<td>实际使用需目标客群问卷；README 用随机数造样例</td>
+<td><strong>参考</strong>问卷字段、区间计算与验证方式</td>
+<td>已核对代码，未装 R</td>
+<td>小样本、自报偏差。支付意愿与实际成交有距离</td>
+</tr>
+<tr>
+<td>Gurobi 牛油果定价</td>
+<td><a href="https://github.com/Gurobi/modeling-examples/tree/afe69135d8a8540044eecf567312125598c2522c/price_optimization">仓库</a></td>
+<td>示例代码 Apache-2.0；求解器、第三方数据另计</td>
+<td>Python、Jupyter、statsmodels、gurobipy</td>
+<td>拟合销量，联合选择地区价格和供货量</td>
+<td>HAB 销售数据；早期数据来自 Kaggle</td>
+<td><strong>参考</strong>目标函数、供货与销量的约束</td>
+<td>已核对 notebook 代码，未运行求解器</td>
+<td>真实历史来自美国牛油果；回归的价格系数不可直接迁移</td>
+</tr>
+<tr>
+<td>StatsForecast</td>
+<td><a href="https://github.com/Nixtla/statsforecast">仓库</a></td>
+<td>Apache-2.0；另附第三方声明</td>
+<td>Python、NumPy、Numba</td>
+<td>时间序列预测，含间歇性需求模型</td>
+<td>调用方的 SKU 日期/销量序列</td>
+<td><strong>后置</strong>。积累历史后作为预测基线</td>
+<td>静态核查，未运行</td>
+<td>缺货也会产生零销量；序列预测不能单独回答改价效果</td>
+</tr>
+<tr>
+<td>changedetection.io</td>
+<td><a href="https://github.com/dgtlmoon/changedetection.io">仓库</a></td>
+<td>Apache-2.0</td>
+<td>Python、Docker，可选浏览器</td>
+<td>比较网页变化，可识别库存与价格</td>
+<td>配置监控的页面与历史快照</td>
+<td><strong>参考</strong>重复报价处理、监控历史</td>
+<td>静态核查，未部署服务</td>
+<td>多规格页面、登录态、运费会导致误报；运营成本高于单页提取</td>
+</tr>
+<tr>
+<td>CrewAI</td>
+<td><a href="https://github.com/crewAIInc/crewAI">仓库</a></td>
+<td>MIT</td>
+<td>Python、Crew、Flow</td>
+<td>组织多角色任务及执行过程</td>
+<td>调用方工具、模型与任务输入</td>
+<td>多岗位真正需要独立执行时再评估</td>
+<td>静态核查，未运行</td>
+<td>本题多轮互评增加调用次数，难定位错误</td>
+</tr>
+<tr>
+<td>Strands Agents</td>
+<td><a href="https://github.com/strands-agents/harness-sdk">仓库</a></td>
+<td>Apache-2.0</td>
+<td>Python Agent、模型及工具适配器</td>
+<td>运行模型与工具循环</td>
+<td>调用方配置的工具/模型</td>
+<td>已依赖相关云栈时可复用 SDK</td>
+<td>静态核查，未运行</td>
+<td>SDK 自身不提供定价公式或同品匹配；现场仍要管理供应商配置</td>
+</tr>
+<tr>
+<td>MCP Python SDK</td>
+<td><a href="https://github.com/modelcontextprotocol/python-sdk">仓库</a></td>
+<td>MIT</td>
+<td>Python、stdio 或 Streamable HTTP</td>
+<td>跨进程发现和调用工具</td>
+<td>由实现的工具返回</td>
+<td>多应用共享 C 线采集接口时再引入</td>
+<td>静态核查，未运行服务</td>
+<td>多一层进程、超时与权限管理；协议本身不提供行情</td>
+</tr>
+</tbody>
+</table></div>
+<h2>源码笔记</h2>
+<ol>
+<li><strong>参考价值最高的同行项目</strong>。AWS 的 <code>get_approval_action</code> 把风险分三级，低风险自动通过，中风险人工评审，高风险还要理由。真实源码里另有单独的排序和成本护栏。其 README 在“Production Evolution Path”明确写到，模型依赖模拟的 MCP 数据来推断需求和弹性。演示脚本直接构造历史调价周期。借鉴方案、审批记录、测试三者的关联；用本项目的规则替换自动批准，也不能拿它的弹性当成已验证的行业参数。<a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo/blob/315a8deea16fb530eee0eb8e9d8bcf649405be20/shared/approval_routing.py">审批代码</a> · <a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo/blob/315a8deea16fb530eee0eb8e9d8bcf649405be20/shared/scenario_ranking.py">排序代码</a> · <a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo/blob/315a8deea16fb530eee0eb8e9d8bcf649405be20/scripts/seed_demo_cycles.py">种子数据</a> · <a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo/blob/315a8deea16fb530eee0eb8e9d8bcf649405be20/README.md">作者说明</a></li>
+<li><strong>保证关掉软件后还能继续审批</strong>。LangGraph 的 StateGraph 声明状态和节点；<code>interrupt</code> 抛出可恢复中断，<code>Command(resume=...)</code> 用同一线程编号继续。SQLite saver 提供持久化。我们的计算与解释先跑完，把人工确认放到独立节点；使用者第二次打开命令行仍可读取和确认原建议。<a href="https://github.com/langchain-ai/langgraph/blob/6ebd394d4281792d71f4beee720aeb6ef206a9a1/README.md">README</a> · <a href="https://github.com/langchain-ai/langgraph/blob/6ebd394d4281792d71f4beee720aeb6ef206a9a1/libs/langgraph/langgraph/graph/state.py">StateGraph</a> · <a href="https://github.com/langchain-ai/langgraph/blob/6ebd394d4281792d71f4beee720aeb6ef206a9a1/libs/langgraph/langgraph/types.py">interrupt</a> · <a href="https://github.com/langchain-ai/langgraph/blob/6ebd394d4281792d71f4beee720aeb6ef206a9a1/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py">SQLite</a></li>
+<li><strong>竞品价格能拿到哪一层</strong>。extruct 的 <code>extract</code> 会按指定语法分派，<code>JsonLdExtractor</code> 在 HTML 中寻找 JSON-LD 脚本。调用后仍需识别 Product、Offer、规格、币种与重复记录。示例里同一报价出现两次，另有 100g 装与美元报价。只有两个 50g 人民币挂牌价留下，分别 21 和 27 元。它们来自本地夹具，不能用来推断真实销量。<a href="https://github.com/scrapinghub/extruct/blob/d24f5414fd32c874989492ebd04cb1deb6d7d04e/README.rst">README</a> · <a href="https://github.com/scrapinghub/extruct/blob/d24f5414fd32c874989492ebd04cb1deb6d7d04e/extruct/_extruct.py">提取入口</a> · <a href="https://github.com/scrapinghub/extruct/blob/d24f5414fd32c874989492ebd04cb1deb6d7d04e/extruct/jsonld.py">JSON-LD</a> · <a href="https://github.com/scrapinghub/extruct/blob/d24f5414fd32c874989492ebd04cb1deb6d7d04e/tests/test_jsonld.py">上游测试</a></li>
+<li><strong>没有销售记录时可收集什么</strong>。R 包的 <code>psm_analysis</code> 接收“便宜到怀疑质量、便宜、贵、贵到不考虑”四个价位，验证与清洗后计算经验累计分布，取曲线交点；购买意向扩展是另一个可选步骤。README 以正态随机数构造回答。可将相同问法交给 A 线访谈，并保留答卷人群与样本数。没有真实答卷就把区间标为候选试价。<a href="https://github.com/max-alletsee/pricesensitivitymeter/blob/8188de1e95fa0f407073677f6f88baec2f43c8d4/README.md">README</a> · <a href="https://github.com/max-alletsee/pricesensitivitymeter/blob/8188de1e95fa0f407073677f6f88baec2f43c8d4/R/psm_functions.R">函数</a> · <a href="https://github.com/max-alletsee/pricesensitivitymeter/blob/8188de1e95fa0f407073677f6f88baec2f43c8d4/DESCRIPTION">许可证声明</a></li>
+<li><strong>优化模型吃什么数据</strong>。牛油果 notebook 读入两份历史销量文件，以价格、年份、地区和旺季变量回归销量。优化目标为“各地区售价×销量－损耗费－运输费”之和，销量受分配量和需求约束。它给出的是有历史数据的联动算例。我们的 19/29 元新品可以复用成本和库存约束的写法，缺少销量时只算条件比较。其随机切分也不能替代新商品或未来时段的验证。<a href="https://github.com/Gurobi/modeling-examples/blob/afe69135d8a8540044eecf567312125598c2522c/price_optimization/README.md">示例说明</a> · <a href="https://github.com/Gurobi/modeling-examples/blob/afe69135d8a8540044eecf567312125598c2522c/price_optimization/price_optimization.ipynb">原始 notebook</a></li>
+<li><strong>其余项目的取舍也有代码依据</strong>。StatsForecast 提供 <code>CrostonClassic</code>，适用于有历史的间歇性序列。changedetection 的库存处理器会去重报价，遇到多价格的单品页仍需业务判断。CrewAI 的 <code>Crew</code> 和 Strands 的 <code>Agent</code> 是通用执行对象；MCP 示例分别注册工具清单和调用处理器。它们都需要我们注入产品、权限及定价规则。<a href="https://github.com/Nixtla/statsforecast/blob/98ce313b089b6e3d29490d2764c9a366d7256d05/python/statsforecast/models.py">CrostonClassic</a> · <a href="https://github.com/dgtlmoon/changedetection.io/blob/53db34f6fef655337b289af015d2d6670134264c/changedetectionio/processors/restock_diff/processor.py">报价处理器</a> · <a href="https://github.com/crewAIInc/crewAI/blob/5c28cde6f7c540f588792dac0facb285d9ca4fa5/lib/crewai/src/crewai/crew.py">Crew</a> · <a href="https://github.com/strands-agents/harness-sdk/blob/dba4d02af141c08a77134cccd3cbabfa973564b9/strands-py/src/strands/agent/agent.py">Agent</a> · <a href="https://github.com/modelcontextprotocol/python-sdk/blob/77001c96f9507be0f4d009b83210a384a5e08bda/examples/servers/simple-tool/mcp_simple_tool/server.py">MCP 示例</a></li>
+</ol>
+<h2>复核记录</h2>
+<p>检索词覆盖 dynamic pricing、pricing agent、price optimization、new product pricing、price elasticity、demand forecasting、competitor price monitoring、web scraping 及四种编排/工具方案。通过公开 Git 仓库读取默认分支、README、许可证与源码。下表日期为检索时 HEAD 的提交日期（沿用提交者时区），仅作为近期是否有提交的信号。安装运行的发行版单列在上表。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>源码快照</th>
+<th>安装、测试或部署入口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sample-agentic-retail-dynamic-pricing-demo</td>
+<td><a href="https://github.com/aws-samples/sample-agentic-retail-dynamic-pricing-demo/commit/315a8deea16fb530eee0eb8e9d8bcf649405be20">315a8deea</a> · 2026-11-16</td>
+<td>上游 tests/test_approval_routing.py 可独立运行。完整服务需 AWS 账户、CDK、模型权限及部署资源。</td>
+</tr>
+<tr>
+<td>pricesensitivitymeter</td>
+<td><a href="https://github.com/max-alletsee/pricesensitivitymeter/commit/8188de1e95fa0f407073677f6f88baec2f43c8d4">8188de1e9</a> · 2025-09-05</td>
+<td>DESCRIPTION 要求 R ≥3.5，依赖 survey、ggplot2、rlang；有 testthat 测试和 vignettes。</td>
+</tr>
+<tr>
+<td>modeling-examples</td>
+<td><a href="https://github.com/Gurobi/modeling-examples/commit/afe69135d8a8540044eecf567312125598c2522c">afe69135d</a> · 2026-11-16</td>
+<td>示例 README 有 Colab 入口；完整求解需要可用的 gurobipy 与相应运行许可。</td>
+</tr>
+<tr>
+<td>extruct</td>
+<td><a href="https://github.com/scrapinghub/extruct/commit/d24f5414fd32c874989492ebd04cb1deb6d7d04e">d24f5414f</a> · 2026-10-15</td>
+<td>pip install extruct；有 tests/test_jsonld.py；可作为本地库运行。</td>
+</tr>
+<tr>
+<td>langgraph</td>
+<td><a href="https://github.com/langchain-ai/langgraph/commit/6ebd394d4281792d71f4beee720aeb6ef206a9a1">6ebd394d4</a> · 2026-12-03</td>
+<td>pip 安装主包与独立的 SQLite 检查点包；可本机运行。</td>
+</tr>
+<tr>
+<td>statsforecast</td>
+<td><a href="https://github.com/Nixtla/statsforecast/commit/98ce313b089b6e3d29490d2764c9a366d7256d05">98ce313b0</a> · 2026-11-18</td>
+<td>pip install statsforecast；当前仓库要求 Python ≥3.11，有独立 tests 目录。</td>
+</tr>
+<tr>
+<td>changedetection.io</td>
+<td><a href="https://github.com/dgtlmoon/changedetection.io/commit/53db34f6fef655337b289af015d2d6670134264c">53db34f6f</a> · 2026-12-04</td>
+<td>有 Dockerfile、docker-compose.yml 和 restock 测试；未开网页监控任务。</td>
+</tr>
+<tr>
+<td>crewAI</td>
+<td><a href="https://github.com/crewAIInc/crewAI/commit/5c28cde6f7c540f588792dac0facb285d9ca4fa5">5c28cde6f</a> · 2026-12-04</td>
+<td>当前子包要求 Python ≥3.10、&lt;3.14；仓库有 CLI、模板和测试。</td>
+</tr>
+<tr>
+<td>harness-sdk</td>
+<td><a href="https://github.com/strands-agents/harness-sdk/commit/dba4d02af141c08a77134cccd3cbabfa973564b9">dba4d02af</a> · 2026-12-03</td>
+<td>Python SDK 子包要求 Python ≥3.10；仓库含多语言包及测试。旧 sdk-python 地址指向 harness-sdk。</td>
+</tr>
+<tr>
+<td>python-sdk</td>
+<td><a href="https://github.com/modelcontextprotocol/python-sdk/commit/77001c96f9507be0f4d009b83210a384a5e08bda">77001c96f</a> · 2026-11-05</td>
+<td>所阅主分支要求 Python ≥3.11；示例支持 stdio 与 streamable-http；按部署时实际 SDK 版本核对。</td>
+</tr>
+</tbody>
+</table></div>
+<p>本项目通过包接口调用上游库，未复制上游源码或转存上游数据。完整验证命令和结果见<a href="#demo">验证 Demo</a>。</p>
+
+<a href="#top">返回目录</a></article>
+<article id="stack">
+<h1>48 小时技术选型与协作决定</h1>
+<p>给 T032 工程组：先打通“店主提交一件新品 → 看两个试价情景 → 确认下一步 → 录入反馈 → 再看建议”。纪嘉瑞此前做过 PCPriceHub 的价格录入、样本比较和 Windows 界面，这次可沿用熟悉的表格交互；新品定价额外需要成本、曝光、试销条件和确认记录。</p>
+<h2>第一轮优先回答的三个问题</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>研究问题</th>
+<th>本轮判断</th>
+<th>鉴别风险的办法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>只有变动成本与候选价时，怎样给出能复核的建议？</td>
+<td>可做单件贡献、情景对比和试销计划</td>
+<td>两价使用同一成本口径；真实销量留空，向 A 线索取规则版本</td>
+</tr>
+<tr>
+<td>2</td>
+<td>竞品样本能否追溯到同款、同规格、同币种？</td>
+<td>可提取结构化报价；第一版保留人工确认及 CSV 入口</td>
+<td>给 C 线的验收样本混入重复、不等规格、不同币种及缺失值</td>
+</tr>
+<tr>
+<td>3</td>
+<td>现场断网或切换操作员时，能否继续解释并停在审批点？</td>
+<td>已验证单机离线解释和重启恢复；远端账户与多用户部署待测</td>
+<td>相同编号跨进程恢复；故障注入后确认无实际改价</td>
+</tr>
+</tbody>
+</table></div>
+<h2>架构取舍</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>决策</th>
+<th>首版采用</th>
+<th>其他选项及启用条件</th>
+<th>工程与成本影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前端</td>
+<td>一张本地网页，显示成本、情景、证据、确认/拒绝；优先复用现有表单和 HTML</td>
+<td>团队已有可用 React/Electron 壳，可接同一后端；独立安装包放在联调后</td>
+<td>少一次打包与签名依赖。此轮交付为 CLI 验证</td>
+</tr>
+<tr>
+<td>后端</td>
+<td>Python 3.12，核算函数独立；产品接入时用 FastAPI 提供本机 API</td>
+<td>若只演示计算，CLI 已可运行；如需异地多用户再评估托管</td>
+<td>单台机器能演示；上线另计服务、备份、认证。FastAPI 接口属设计</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td>一个 LangGraph 状态图 + SQLite checkpointer，节点固定</td>
+<td>CrewAI/Strands 已有工作流可接入时评估；跨进程共享工具再加 MCP</td>
+<td>本地执行与断点恢复无逐次模型调用费</td>
+</tr>
+<tr>
+<td>模型</td>
+<td>可选 Chat Completions 工具调用 + 严格 JSON schema，再经本地校验；默认模板</td>
+<td>兼容网关或本地模型需重测 tools、strict schema 与超时；普通聊天成功不足以证明兼容</td>
+<td>显式启用才联网，每次最多两次请求，失败用模板；不依赖团队现场额度</td>
+</tr>
+<tr>
+<td>数据库与检索</td>
+<td>SQLite 保存审批检查点；产品数据也先用 SQLite，SKU、日期和来源建索引</td>
+<td>数据量增大、并发写入或多租户时考虑 PostgreSQL。证据按 ID 精确引用，长文资料多了再测全文或向量检索</td>
+<td>本机不需常驻数据库/向量服务，需备份工作文件</td>
+</tr>
+<tr>
+<td>获取与清洗</td>
+<td>CSV 人工导入优先；获准访问的页面用 extruct 读取明确报价。检查币种、规格、促销条件、运费、时间和重复项</td>
+<td>长期盯多站且有授权才部署 changedetection；JS 页面首版可人工补录</td>
+<td>数据接入依赖来源；离线演示用带标记的本地夹具</td>
+</tr>
+<tr>
+<td>文件与 OCR</td>
+<td>首版手输或 UTF-8 CSV，保留字段映射与预览。电子表格后续用 openpyxl</td>
+<td>图票可试 PaddleOCR 或模型视觉识别，金额和规格须回显复核</td>
+<td>当前 Demo 不含 OCR；48 小时里先避免模型安装、图片留存及误读成本</td>
+</tr>
+<tr>
+<td>计算与预测</td>
+<td>以分为单位做确定性核算；按曝光比较贡献，执行价格及库存护栏</td>
+<td>PSM 在收到真实问卷后评估；StatsForecast 在积累销量后回测；有预测和供给约束再评估优化器</td>
+<td>本地核算不依赖求解器许可、GPU 或训练</td>
+</tr>
+<tr>
+<td>部署与费用</td>
+<td>比赛前在 A 机安装依赖，先离线试一遍，再锁定该机环境</td>
+<td>云端再考虑模型用量、数据库、日志、带宽及可用区。AWS 六 Agent 架构只作设计参考</td>
+<td>演示夹具无付费 API 调用；联网费用按实际输入/输出 token 与供应商计费；本轮未产生可验证的云成本数据</td>
+</tr>
+</tbody>
+</table></div>
+<h2>给团队的阶段汇报</h2>
+<ol>
+<li><strong>完成</strong>。筛选 10 个仓库，记录版本、许可证、源码与运行层级；交付可运行 Demo 及四份文档。</li>
+<li><strong>发现</strong>。最贴近题目的 AWS 示例仍用模拟数据解释需求；要说服店主，记录为什么值得试、如何判断结果比堆更多 Agent 更重要。</li>
+<li><strong>实证</strong>。AWS 路由测试 29 项；本地项目测试 8 项。两个同规格报价筛选、审批落盘、恢复读回、错误工具拒绝均有可重复输入。</li>
+<li><strong>假设</strong>。演示商品的成本、候选价、试销曝光、单次变动上限、最短调价间隔及库存阈值都是团队评审用参数。未验证真实支付意愿或因果弹性。</li>
+<li><strong>可直接使用</strong>。只读取证接口、按分核算、解释回退、按编号确认/拒绝以及验证用例。</li>
+<li><strong>最大风险</strong>。竞品缺乏可比性，且商家反馈缺曝光/缺货记录。其次是模型服务与比赛网络。两类缺失均能在界面明确提示。</li>
+<li><strong>下一轮</strong>。先用一个获授权的商品和一份去标识 CSV 替换样例，验收界面显示的成本、引用与审批留痕。再接团队自己的模型并记下实测耗时与调用费用。</li>
+<li><strong>协作</strong>。孙香玉给出成本口径、规则阈值、样本条件与规则版本；李书赫给一条可长期使用的来源、一份字段映射和三条异常记录。纪嘉瑞负责把同一套输入跑通并在评审时逐项对账。</li>
+</ol>
+<p>证据与安装入口见<a href="#review">项目评审</a>和<a href="#demo">运行手册</a>。</p>
+
+<a href="#top">返回目录</a></article>
+<article id="system">
+<h1>系统架构与联调契约</h1>
+<p>面向小店经营者，输入一件新品的成本、规格和经营目标，输出可复核的试销区间或调价建议。经营者可以拒绝建议。每次判断保留使用的样本、假设和规则版本。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>层</th>
+<th>产品输入 → 输出</th>
+<th>已验证与待实现的边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. 用户输入</td>
+<td>商品、克重、币种、地区、单位变动成本、库存、经营目标 → 经营者确认的 SKU 档案</td>
+<td>Demo 是一件 50g 椰子脆片，可传成本和库存。产品待加表单及必填校验</td>
+</tr>
+<tr>
+<td>2. 接入与清洗</td>
+<td>手输、CSV、授权来源 → 去重、规格匹配、运费和活动口径统一的快照或待人工核对项</td>
+<td>Demo 用真实解析库读本地 HTML，按同名/同规格/币种过滤，以 SKU+URL 去重；运费等不明时不能称到手价</td>
+</tr>
+<tr>
+<td>3. 存储</td>
+<td>输入和观察 → 不可变批次、规则版本、方案和审批历史</td>
+<td>Demo 已用 SQLite 落盘流程状态。产品需要下表所列经营数据表、迁移与备份</td>
+</tr>
+<tr>
+<td>4. 确定性定价</td>
+<td>成本、可售库存、同口径反馈、候选价格和护栏 → 各价贡献、比较、允许的下一步</td>
+<td>Demo 实算并覆盖冷启动、反馈不足、小步试调、冷却期。需求弹性为未知</td>
+</tr>
+<tr>
+<td>5. Agent 编排</td>
+<td>证据、计算输出及允许的动作 → 有依据的解释、试销计划或待补字段</td>
+<td>Demo 实际调用图节点；可选模型只有只读工具，价格由程序生成</td>
+</tr>
+<tr>
+<td>6. 展示与确认</td>
+<td>建议卡 → 接受/拒绝、记录意见、留档</td>
+<td>Demo 支持暂停、跨进程确认。产品待接界面及审批人身份；首版不接店铺改价端点</td>
+</tr>
+<tr>
+<td>7. 日度反馈</td>
+<td>每 SKU 按日录入实收价、访客、销量、退款、缺货和促销 → 新的一轮复盘</td>
+<td>Demo 用明确标注的合成试销记录触发对比。产品待接真实导入、按日期去重和另建下一轮编号</td>
+</tr>
+</tbody>
+</table></div>
+<h2>产品数据结构（联调草案）</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>实体</th>
+<th>关键字段和口径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>product</td>
+<td>sku_id、商品名、规格与单位、币种、地区、单位变动成本及来源、可售库存、更新时间</td>
+</tr>
+<tr>
+<td>observation</td>
+<td>observation_id、source_name、source_type、source_url、collected_at、raw_record_id、SKU/规格、标价、活动价、运费、币种、地区、可信度、simulated；缺失与零分开</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td>trial_id、两个候选价、允许的时段/渠道、商品版本、开始/结束、停止条件与分配方式</td>
+</tr>
+<tr>
+<td>daily_feedback</td>
+<td>sku_id、日期、渠道、trial_id、实收单价、曝光或独立访客、件数、退款、缺货时间、活动标签。固定一种曝光口径</td>
+</tr>
+<tr>
+<td>proposal</td>
+<td>proposal_id、sku_id、规则版本、输入快照、引用的 observation_id、各情景、护栏与理由、状态、创建时间</td>
+</tr>
+<tr>
+<td>approval</td>
+<td>proposal_id、动作、操作者、时间、理由；同一版本最多一个最终动作，变更资料后另建方案</td>
+</tr>
+</tbody>
+</table></div>
+<p>金额存整数分，时间带时区；报价的有效期、运费、优惠资格与商品规格独立保留。真实记录与模拟记录分别标记，产品检索默认只返回同一来源类别。竞品挂牌价只证明某时可见的要价；销量和成交价要从经营反馈取得。</p>
+<h2>API 与界面（供 A/C 联调，尚未实现 HTTP 服务）</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>输入与输出</th>
+<th>约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST /imports/preview</td>
+<td>上传 CSV → 字段映射、重复项、异常行、可导入行数</td>
+<td>确认后保存，导入键按来源批次和原记录去重</td>
+</tr>
+<tr>
+<td>POST /proposals</td>
+<td>sku_id、目标、规则版本、输入批次 → proposal_id、试价、证据、状态</td>
+<td>每次锁定快照；缺成本退回补填</td>
+</tr>
+<tr>
+<td>GET /proposals/{id}</td>
+<td>编号 → 展示卡、证据与审批历史</td>
+<td>分屏显示商家事实、竞品观察、模拟假设</td>
+</tr>
+<tr>
+<td>POST /proposals/{id}/decision</td>
+<td>方案版本、操作、操作者 → 已接受或已拒绝</td>
+<td>产品用条件更新和唯一键；过期或相反的二次审批返回冲突。Demo 仅演示单操作员</td>
+</tr>
+<tr>
+<td>POST /feedback</td>
+<td>日期、试销组、曝光、订单、库存及活动 → 收据和下次复盘所需字段</td>
+<td>断货或异常流量加标签，不据此自动降价</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>验收场景</strong>。店主输入 50g、单件成本 12 元，看到 19/29 元对应单件贡献 7/17 元，再查看两条竞品挂牌证据。冷启动只显示候选范围与实验计划。重新打开同一建议仍要求确认。录入模拟反馈后，系统可产生新的试调建议；建议中能看到原价、试调幅度和商家决定。</p>
+
+<a href="#top">返回目录</a></article>
+<article id="agent">
+<h1>Agent 流程、工具与错误处理</h1>
+<p>图按顺序运行取证、核算、解释，再暂停等待经营者决定。SQLite 用同一个 run_id 恢复审批；复盘用新 run_id，保留上一轮结果。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工具或节点</th>
+<th>输入 → 输出</th>
+<th>权限与失败处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>market_evidence</td>
+<td>本地模拟 HTML → 同规格、同币种的行，保留 SKU、URL、时间及标记</td>
+<td>只读；模拟超时或 429 时返回空列表与原因。生产来源由 C 线实现</td>
+</tr>
+<tr>
+<td>calculate</td>
+<td>案例、市场摘要、成本分、库存 → 候选价、单位贡献、调价幅度或保持原因</td>
+<td>纯函数；负成本/库存报错。成本不低于候选价时剔除该价，无可售价或无货则阻止试销</td>
+</tr>
+<tr>
+<td>read_pricing_basis</td>
+<td>严格空对象 → 已计算的方案与允许的解释标识</td>
+<td>模型唯一可调用工具，只读、每轮一次；未注册工具/参数异常触发模板</td>
+</tr>
+<tr>
+<td>explain</td>
+<td>核算结论 → 依据和下一步的受限结构化标识，映射为中文</td>
+<td>SDK 最多两次请求；超时、429、拒绝、结构不符或缺密钥都回退到确定性文本</td>
+</tr>
+<tr>
+<td>approval</td>
+<td>已落盘的建议 → accept / reject</td>
+<td>人工动作；拒绝和接受均只记录决定。相反的二次决定报错；无改价工具</td>
+</tr>
+</tbody>
+</table></div>
+<h2>从 19/29 元走一遍</h2>
+<ul>
+<li><strong>无历史销量</strong>。样例两个候选价都超过单位变动成本 12 元，单件贡献为 7 和 17 元。若 29 元能卖 5 件，总贡献 85 元；19 元至少要卖 13 件，总贡献 91 元，才能追平或超过。这是条件对比，两个价能卖多少仍须试销。候选范围 19–29 元由商家给定；21 和 27 元是另列的两笔模拟挂牌价。</li>
+<li><strong>试销安排</strong>。保持 SKU、规格、库存可用性、渠道和促销一致，尽量用同时段随机分流或交替可比时段，记录访客、成交件数、退款和缺货。事先约定复盘窗口；有缺货、促销切换或曝光口径不同，先暂停比较。经营目标变更时另起方案。</li>
+<li><strong>稀疏反馈</strong>。两个价各 8 次曝光、均零成交，保持现价并补曝光。只知道“卖了几天”不足以支持降价。</li>
+<li><strong>有反馈</strong>。模拟各 100 次曝光，19 元卖 8 件、29 元卖 5 件，总贡献 56/85 元，即每百次曝光 56/85 元。演示规则允许提出从 19 到 21 元的小步试调，下一轮重新观察。该例不是统计显著性检验；21 元尚未实测。上线要用 A 线确认的规则和停止条件。</li>
+<li><strong>护栏</strong>。演示每次最多变动 2 元，距离上次调价至少 3 天，两个试销组各至少 100 次曝光，可售库存至少 5 件才产生反馈试调建议。库存为零先补货。上述数字全为可替换的样例假设；真实业务还需退货、渠道费率和活动控制。</li>
+</ul>
+<h2>哪些验证可以复现</h2>
+<p>默认 offline 使用中文模板；mock 模式通过真实 OpenAI Python SDK 向本机 HTTP 替身发两次请求，先触发工具，再验证 JSON schema 结果与规则是否完全相符。三种故障模式分别返回非法工具、额外价格字段和限流。所有金额只从程序输出。本轮没有使用真实 API 密钥，也没有测试线上供应商成功率、费用或延迟。</p>
+<p>现场先试断网审批，再在允许联网时由负责人显式启用 live。live 仅向官方模型端点发送本次计算所得指标和动作标识；密钥从进程环境读取，不落入 Git 或状态库。产品正式接入还要实现用户授权、审批人身份、并发锁和台账，不把合成例子用作真实店铺决策。</p>
+<p><a href="#demo">运行与故障复现</a> · <a href="https://platform.openai.com/docs/guides/function-calling">OpenAI 工具调用文档</a> · <a href="https://docs.langchain.com/oss/python/langgraph/interrupts">LangGraph 中断语义</a></p>
+
+<a href="#top">返回目录</a></article>
+<article id="demo">
+<h1>价有据 · 定价到审批的最小验证</h1>
+<p>运行后得到可复核的候选价、引用的合成报价、解释和待确认状态。关掉终端，再用同一编号打开可以继续确认。代码和已保存的验证结果都在这个目录。</p>
+<h2>在 Windows 上运行</h2>
+<p>在解压的文件夹或仓库中打开 <code>demo\pricepilot</code>，点击资源管理器地址栏，输入 <code>powershell</code> 后回车。需要 Python 3.12；首次安装依赖需网络。使用虚拟环境的解释器，无须激活脚本。</p>
+<pre><code class="language-powershell">py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m unittest -v
+</code></pre>
+<p>输入下列第一行会生成一条方案。默认使用合成商品和本地模型替身，不需 API Key。第二行可在另一个终端运行（同一目录）；第三行由经营者决定是否执行，拒绝时可把 accept 换成 reject。</p>
+<pre><code class="language-powershell">.\.venv\Scripts\python.exe workflow.py start --id haikou-01 --case cold --model mock
+.\.venv\Scripts\python.exe workflow.py show --id haikou-01
+.\.venv\Scripts\python.exe workflow.py accept --id haikou-01
+</code></pre>
+<p>第一次应显示 <code>awaiting_approval</code>、<code>mock_validated</code>、<code>tool_reads: 1</code>、<code>trial_range_cents: [1900, 2900]</code>；确认后 <code>status</code> 为 <code>closed</code>，<code>decision</code> 为 <code>accept</code>。所有场景的 <code>shop_price_written</code> 都是 false。再次开始同名编号会提示已存在，请换一个新的编号。其他系统可用 Python 3.12 虚拟环境执行相同的 Python 命令。</p>
+<h2>换一个经营场景</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>在 start 命令后追加的选项（每次换新 id）</th>
+<th>应看到什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>--case sparse</td>
+<td>两组各 8 次曝光，无成交；保持当前价</td>
+</tr>
+<tr>
+<td>--case review</td>
+<td>各 100 次曝光，模拟贡献 56/85 元；提议试 21 元并等待确认</td>
+</tr>
+<tr>
+<td>--case cooldown</td>
+<td>最近一次改价为 1 天前，先观察</td>
+</tr>
+<tr>
+<td>--stock 0 或 --cost 3000</td>
+<td>暂停建议，提示检查成本或库存；cost 单位为分</td>
+</tr>
+<tr>
+<td>--source timeout 或 --source 429</td>
+<td>无市场引用，保留失败原因；仍能按已知成本演示</td>
+</tr>
+<tr>
+<td>--model badtool、--model badjson 或 --model model429（三选一）</td>
+<td>本地注入故障，解释回退到模板</td>
+</tr>
+<tr>
+<td>--model offline</td>
+<td>默认离线模式，无模型请求</td>
+</tr>
+</tbody>
+</table></div>
+<p>真实模型为可选联调：在本机为当前进程提供 <code>OPENAI_API_KEY</code> 和 <code>OPENAI_MODEL</code>，选择账户可用且支持工具调用、结构化输出的模型，改用 <code>--model live</code>。不要把密钥写入代码或提交。成功时 <code>explanation.status</code> 为 <code>live_validated</code>；否则查看 fallback 状态。此轮仅验证 SDK + 模拟 HTTP，未用真实额度。</p>
+<h2>可复现的验证范围</h2>
+<ul>
+<li>在 Linux、Python 3.12.16 的新虚拟环境安装 requirements 中列出的发行版并执行。固定的是直接依赖版本；Windows 的完整依赖树与现场安装仍需在 A 机确认。</li>
+<li>extruct 实际读入 fixtures/market.html，来源标签为 simulated。SQLite 文件包含图的检查点，多个 CLI 进程读写同一 run_id。并发审批与店铺执行接口不在此演示范围。</li>
+<li>仓库里另有可独立复核的 AWS 上游审批测试。克隆其仓库，检出 315a8deea16fb530eee0eb8e9d8bcf649405be20，在装有 pytest 的 Python 环境内执行 <code>python -m pytest -q tests/test_approval_routing.py</code>。本地执行的是该项目原测试，无需 AWS 部署；结果为 29 项通过。</li>
+<li>同一次交付的演示运行结果和场景输出见 <a href="#verify">VERIFICATION.md</a>。</li>
+</ul>
+
+<a href="#top">返回目录</a></article>
+<article id="verify">
+<h1>运行记录 · 2026-12-04</h1>
+<p>实际执行环境为 Linux、Python 3.12.16。每行通过独立 Python 进程调用同一个 SQLite 文件，样例数据全部为模拟。金额单位为分。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>状态</th>
+<th>来源状态</th>
+<th style="text-align:right">报价条数</th>
+<th>判断依据</th>
+<th style="text-align:right">拟试价</th>
+<th>解释路径</th>
+<th>人工决定</th>
+<th>实际写价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cold</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>mock_validated</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>sparse</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>hold</td>
+<td style="text-align:right">None</td>
+<td>template</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>review</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>trial_signal</td>
+<td style="text-align:right">2100</td>
+<td>mock_validated</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>limited</td>
+<td>awaiting_approval</td>
+<td>429</td>
+<td style="text-align:right">0</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>template</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>timeout</td>
+<td>awaiting_approval</td>
+<td>timeout</td>
+<td style="text-align:right">0</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>template</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>bad</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>fallback_ValueError</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>quota</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>fallback_RateLimitError</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>cold</td>
+<td>awaiting_approval</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>mock_validated</td>
+<td>None</td>
+<td>False</td>
+</tr>
+<tr>
+<td>cold</td>
+<td>closed</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>no_history</td>
+<td style="text-align:right">None</td>
+<td>mock_validated</td>
+<td>accept</td>
+<td>False</td>
+</tr>
+<tr>
+<td>review</td>
+<td>closed</td>
+<td>fixture</td>
+<td style="text-align:right">2</td>
+<td>trial_signal</td>
+<td style="text-align:right">2100</td>
+<td>mock_validated</td>
+<td>reject</td>
+<td>False</td>
+</tr>
+</tbody>
+</table></div>
+<h2>本项目测试</h2>
+<pre><code class="language-text">test_cold_start (test_workflow.PricingTests.test_cold_start) ... ok
+test_cost_and_stock (test_workflow.PricingTests.test_cost_and_stock) ... ok
+test_live_missing_keys (test_workflow.PricingTests.test_live_missing_keys) ... ok
+test_offer_match_dedup_and_provenance (test_workflow.PricingTests.test_offer_match_dedup_and_provenance) ... ok
+test_persistent_approval (test_workflow.PricingTests.test_persistent_approval) ... ok
+test_review_profit_per_equal_exposure_and_guardrails (test_workflow.PricingTests.test_review_profit_per_equal_exposure_and_guardrails) ... ok
+test_source_failure (test_workflow.PricingTests.test_source_failure) ... ok
+test_tool_and_structured_reply (test_workflow.PricingTests.test_tool_and_structured_reply) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.342s
+
+OK
+</code></pre>
+<h2>直接依赖</h2>
+<p>langgraph 1.2.25、langgraph-checkpoint-sqlite 3.1.3、extruct 0.18.0、openai 2.54.0、httpx 0.29.0。</p>
+
+<a href="#top">返回目录</a></article>
+<article id="handoff">
+<h1>把 B 线调研带回 A 机</h1>
+<p>先双击打开 PricePilot-Research.html，可离线看整份开源项目比较、技术选型、流程与实测结果。docs 目录是可编辑的 Markdown；demo/pricepilot 里有运行手册和源码。安装依赖后演示可离线运行。</p>
+<h2>把已有提交导入现有 GitHub 仓库</h2>
+<ol>
+<li>在 Windows 下载目录右击 ZIP，选择“全部提取”。打开解压后的文件夹，直到能看到 PricePilot-TaskB.bundle。</li>
+<li>点击该文件夹的地址栏，输入 powershell 并回车。在打开的窗口依次复制执行下列命令。第一行记录提交包所在路径；第二行回到你已经克隆的仓库。</li>
+</ol>
+<pre><code class="language-powershell">$bundle = (Resolve-Path &quot;.\PricePilot-TaskB.bundle&quot;).Path
+Set-Location &quot;C:\Users\34667\Desktop\git\gitt&quot;
+git bundle verify &quot;$bundle&quot;
+git fetch &quot;$bundle&quot; refs/heads/research/pricepilot-task-b:refs/heads/research/pricepilot-task-b
+git log -1 --oneline research/pricepilot-task-b
+git push -u origin research/pricepilot-task-b
+</code></pre>
+<ol start="3">
+<li>推送时若弹出登录，请在自己的浏览器选择仓库所属账号 ljr746736-byte。无需切换你正在编辑的本地分支。推送成功后打开下方链接，核对 base 为 main、compare 为 research/pricepilot-task-b，点击 Create pull request，标题可填“T032 开源研究与审批验证”。团队评审后合并。</li>
+</ol>
+<p><a href="https://github.com/ljr746736-byte/gitt/compare/main...research/pricepilot-task-b?expand=1">打开新建 Pull Request 页面</a></p>
+<p>若 git bundle verify 提示缺少基础提交，先确认 git remote -v 显示 ljr746736-byte/gitt 并运行 git fetch origin，再验证。只想在电脑上读文件可直接打开解压目录。</p>
+<h2>给另一个团队也做一份</h2>
+<ol>
+<li>在对方的仓库新建调研分支，复制 docs/ 和 demo/pricepilot/，在对方仓库的 README 加上文档索引。</li>
+<li>替换赛题、产品与同类项目。每个候选至少保留仓库链接、许可证、所阅提交、实际输入、关键代码路径、是否跑通和限制；把“可以试”的内容和“已经验证”的结果分开记录。</li>
+<li>用对方的一组样例替换商品、成本、试价和市场夹具。重新运行测试，核对单位、输出、失败处理和人工确认，保存本次真实结果。</li>
+<li>在对方的分支提交，推送，发起 Pull Request。其仓库拥有独立提交历史，导入时直接使用 Markdown 和源码即可。</li>
+</ol>
+
+<a href="#top">返回目录</a></article>
+</main></html>

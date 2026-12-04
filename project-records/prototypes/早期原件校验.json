@@ -1,0 +1,157 @@
+[
+  {
+    "path": ".gitattributes",
+    "bytes": 158,
+    "sha256": "5026337479a797cb308c9386628a32a121e6cb9e4623f72fc223cb7bbe933a1c"
+  },
+  {
+    "path": ".gitignore",
+    "bytes": 55,
+    "sha256": "4b026596ef0b50906e4c9462948d1765c885698ce24f380a490a5b9168412fa9"
+  },
+  {
+    "path": "01-聊天记录/前序选题讨论.md",
+    "bytes": 1967,
+    "sha256": "1ff11392d263c7eba9ee52c0abdb79312c4d8ae19e88b99cdb1bea612d2815a4"
+  },
+  {
+    "path": "01-聊天记录/本次项目对话.md",
+    "bytes": 8258,
+    "sha256": "900fa8a9cf0d43b6c7a75a8e5ec3cd3b426974e8577ec0d045bc63377996d94b"
+  },
+  {
+    "path": "01-聊天记录/用户提供的项目上下文.md",
+    "bytes": 242,
+    "sha256": "0cbd232fced70efe08a8ff438b6b908f1e1cfdd605fbd90f89860761ea88d2d1"
+  },
+  {
+    "path": "02-项目资料/5e7201d9fb49b68808f8e769cacd8607.webp",
+    "bytes": 13164,
+    "sha256": "7999f3482efef7a17ff782a8c1bb59b8b974fce183888aa8c1a050e8ba983606"
+  },
+  {
+    "path": "02-项目资料/image(20261204-043313).png",
+    "bytes": 18809,
+    "sha256": "e7fa6d8ef1288bb2d0c0fec67a1850e8dc9d81e84cb6722e5845f3a1de2d21b5"
+  },
+  {
+    "path": "02-项目资料/image.webp",
+    "bytes": 55678,
+    "sha256": "05aa2f1addd436e367307a9c49c4b07d66964dda5934686780077f020424e523"
+  },
+  {
+    "path": "02-项目资料/微信视频2026-12-04_124010_993.mp4",
+    "bytes": 106769421,
+    "sha256": "a167a1a8bd88af68f6b07ebad5d71496e933f308776a681196faf93ffcfed273"
+  },
+  {
+    "path": "02-项目资料/第一类：自贸港政策（6题）.txt",
+    "bytes": 24340,
+    "sha256": "4ab282dcfb3b71c4258bb21e740bf070c5313825ae4a7d55317b7a1a34112ddc"
+  },
+  {
+    "path": "03-桌面程序/PriceDesk.exe",
+    "bytes": 6830080,
+    "sha256": "1efbc83a0816d9447fc6d268b69322ac65bd4ca9f2f670a63bcb567ea4a6a430"
+  },
+  {
+    "path": "04-源码/assets/pricedesk.ico",
+    "bytes": 16107,
+    "sha256": "60be027e7946a45fd0466f9c618d88d766fd5a3a2077c2e4229e082097da43a3"
+  },
+  {
+    "path": "04-源码/assets/windows.manifest",
+    "bytes": 439,
+    "sha256": "5768e3c5cd0c69f6e2a72044880e6b7f5109f2a994f3a53d6aa5bc0de714133e"
+  },
+  {
+    "path": "04-源码/go.mod",
+    "bytes": 243,
+    "sha256": "179900272835724d5b5862548438f0763be50d58a29c1e779e903810915ec490"
+  },
+  {
+    "path": "04-源码/go.sum",
+    "bytes": 774,
+    "sha256": "8175b672bfd7759825ceef49fef8caccdf486039a34a576107ec79abef847f94"
+  },
+  {
+    "path": "04-源码/licenses/Go.txt",
+    "bytes": 1453,
+    "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+  },
+  {
+    "path": "04-源码/licenses/WebView2-SDK.txt",
+    "bytes": 1487,
+    "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+  },
+  {
+    "path": "04-源码/licenses/go-webview2.txt",
+    "bytes": 1117,
+    "sha256": "3f10f3374cf30076196eb239667ce6063c64e4275afd2b397f6343f69676bb79"
+  },
+  {
+    "path": "04-源码/licenses/go-winloader.md",
+    "bytes": 761,
+    "sha256": "5dd7f3cdb5d4270495fa5475adf81791fc3032a6ccae74b38f774eaa60831b21"
+  },
+  {
+    "path": "04-源码/licenses/x-sys.txt",
+    "bytes": 1479,
+    "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"
+  },
+  {
+    "path": "04-源码/main_windows.go",
+    "bytes": 3911,
+    "sha256": "3528232e09302425a94d58db7e58940791ed7b9398edef14bcb5531d1022af81"
+  },
+  {
+    "path": "04-源码/resource_windows_amd64.syso",
+    "bytes": 17186,
+    "sha256": "1a2916d291bbfab7176e17902621be34f77282387dd74d227aa84c3fe84098c9"
+  },
+  {
+    "path": "04-源码/service.go",
+    "bytes": 6325,
+    "sha256": "3b0e952088233d3ccba6d8344936693b680f3b5046a7dd5f89cbcf407f5faf5a"
+  },
+  {
+    "path": "04-源码/service_test.go",
+    "bytes": 2531,
+    "sha256": "1c4e49128a73637c76639704acce4a31c78a54a4e5e08ccc172aeee11b9195bd"
+  },
+  {
+    "path": "04-源码/ui/app.js",
+    "bytes": 5786,
+    "sha256": "e189da4893caa3a0f5c30db9ec87f08afc70ada367bd03ad51aac4493696cf5f"
+  },
+  {
+    "path": "04-源码/ui/index.html",
+    "bytes": 4521,
+    "sha256": "e3bdae16954c706039230cb3fdc5f8cbf4311c85ea9f30ae328862630782d1b7"
+  },
+  {
+    "path": "04-源码/ui/pricing.js",
+    "bytes": 5170,
+    "sha256": "318e74e39dfddf94f87d9aa0ffefcb8b116c32476ca5f5ed58a8b55fee6a5133"
+  },
+  {
+    "path": "04-源码/ui/pricing.test.cjs",
+    "bytes": 1238,
+    "sha256": "9765ed59bfa1a827a9987c912fe06606acaeb5e93d276df0046e8e8290847c9b"
+  },
+  {
+    "path": "04-源码/ui/style.css",
+    "bytes": 4302,
+    "sha256": "b40bb5c325fcd26d56a1a9427e022c99b30707f5f1c71199e2f9ac28e24e796f"
+  },
+  {
+    "path": "05-开发记录/项目与验证.md",
+    "bytes": 3730,
+    "sha256": "88187f47c527544c9247e2ecf48ac7227e9784738e5e9a3f32a4b36e97c370f0"
+  },
+  {
+    "path": "README.md",
+    "bytes": 3500,
+    "sha256": "e536b953183b6102b9b8d6088a9c4692795fe66c58cd9cebafd3a20386bd1c55"
+  }
+]

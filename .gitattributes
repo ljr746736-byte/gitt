@@ -1,0 +1,2 @@
+project-records/releases/T032-Project-Archive.zip filter=lfs diff=lfs merge=lfs -text
+project-records/originals/*.mp4 filter=lfs diff=lfs merge=lfs -text
