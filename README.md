@@ -14,3 +14,11 @@
 - 知识：对具体问题的回答及依据
 - 决策：团队做出的选择和原因
 - 模板：给其他项目复用的记录格式
+
+## T032 · GitHub 开源研究（B 线）
+
+- [10 个开源项目比较与源码证据](docs/GITHUB_PROJECT_REVIEW.md)
+- [48 小时技术选型与团队交接](docs/TECH_STACK_DECISION.md)
+- [七层系统架构与联调字段](docs/SYSTEM_ARCHITECTURE.md)
+- [定价 Agent 的工具、护栏和人工确认](docs/AGENT_WORKFLOW.md)
+- [本地运行验证](demo/pricepilot/README.md) · [实测结果](demo/pricepilot/VERIFICATION.md)
