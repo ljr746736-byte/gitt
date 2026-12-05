@@ -54,7 +54,18 @@ def cited_lines(response):
                         rows.append({"text":text,"sources":list(sources.values())[:4]})
     return rows[:4]
 
+def shared(credentials, operation, payload):
+    from backend.shared_service import Unavailable
+    try:
+        return credentials[0].call(operation, payload)
+    except Unavailable as exc:
+        raise gpt.ProviderError(str(exc)) from None
+
+
 def search(query, kinds, aspects, credentials):
+    from backend.shared_service import Service
+    if isinstance(credentials[0], Service):
+        return shared(credentials,"search",{"query":query,"kinds":list(kinds),"aspects":list(aspects)})
     _, model, _ = credentials
     body = {"model":model,"store":False,"tools":[{"type":"web_search",
             "filters":{"allowed_domains":list(DOMAINS)}}],"tool_choice":"required","include":["web_search_call.action.sources"],
@@ -85,6 +96,9 @@ def search(query, kinds, aspects, credentials):
 
 def interpret(question, records, local_reply, credentials):
     """Ask for one evidence-linked action; monetary values stay in the ledger."""
+    from backend.shared_service import Service
+    if isinstance(credentials[0], Service):
+        return shared(credentials,"advice",{"question":question[:800],"records":records,"reply":local_reply[:1500]})
     evidence=[{"id":i,"资料":row["text"]} for i,row in enumerate(records,1)]
     body={"model":credentials[1],"store":False,
           "input":[{"role":"developer","content":

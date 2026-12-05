@@ -143,6 +143,6 @@ def answer(plan, fetch, product, *, public_fallback=False):
                           "source":r.get("source") or snap["provider"],"url":r.get("url",""),"checked_at":stamp,"cached":bool(result.get("cached")),
                           "conditions":r.get("conditions","")})
     if needs_key and not public_fallback:
-        paragraphs.append("海纳密钥尚未连接。可以在这条消息下连接，再继续查。")
+        paragraphs.append("共享比价服务暂不可用。可以稍后重查，本机试算仍可使用。")
     return {"text":"\n".join(paragraphs), "items":cards, "needs_key":needs_key and not public_fallback,"optional_key":needs_key and public_fallback,
             "missing":[k for k in kinds if not any(row["kind"]==k for row in cards)]}

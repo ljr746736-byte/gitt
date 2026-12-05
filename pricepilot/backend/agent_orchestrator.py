@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
+from backend import shop_portfolio, shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -183,7 +183,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         save_session(sid,state)
     credentials = gpt.settings()
     key, model, _ = credentials
-    initial = "已配置 " + model + "，发送消息后调用。" if key else "本地规则模式 · 尚未配置模型 Key"
+    initial = "团队定价服务 · 发送问题时连接" if key else "本机试算 · 共享服务暂未启用"
     if action == "feedback":
         index, verdict = extra.get("turn"), extra.get("rating")
         entries = state.get("history", [])
@@ -197,6 +197,37 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         report = state.get("last_report")
         return {"session_id": sid, "state": state, "ready": bool(report), "report": report,
                 "reply": "", "mode": "idle", "model_status": initial}
+
+    if action == "portfolio" or (action == "message" and (shop_portfolio.requested(text) or (state.get("history") and state["history"][-1].get("portfolio") and re.search(r"固定(?:现金)?(?:支出|成本|开销)",text)))):
+        saved = state.get("shop_portfolio")
+        draft, complete = (extra, True) if action == "portfolio" else shop_portfolio.from_message(text,saved)
+        summary = None
+        if complete:
+            try:
+                reply, summary = shop_portfolio.evaluate(draft)
+            except ValueError as error:
+                if action == "portfolio":
+                    raise
+                reply = str(error)
+                state["portfolio_draft"] = draft
+            else:
+                state["shop_portfolio"] = {"inputs":draft, "reply":reply, "summary":summary}
+                state.pop("portfolio_draft",None)
+            if action == "portfolio":
+                text = "按我核对的商品组合，算整店每月的保本营业额。"
+        elif draft:
+            state["portfolio_draft"] = draft
+            reply = "已把能识别的商品和金额填入表中。点「核对商品组合」补齐其余数据，就能算保本营业额。"
+        elif saved and not state.get("portfolio_draft") and not re.search(r"改|换|调整|新|[0-9０-９]", text):
+            reply = saved["reply"]
+            summary = saved.get("summary")
+        else:
+            reply = "可以一起算。请核对每月固定支出、各款售价、整件成本和抽成，再选实际营业额或估计占比。"
+        state["history"].extend([{"role":"user","text":text,"at":_now()},
+                                 {"role":"assistant","text":reply,"at":_now(),"portfolio":True,"portfolio_summary":summary}])
+        save_session(sid, state)
+        return {"session_id":sid, "state":state, "report":state.get("last_report"),
+                "ready":bool(state.get("last_report")), "reply":reply, "mode":"local", "model_status":initial}
 
     saved_only=bool(knowledge and action=="message" and re.search(r"知识库|上次查(?:过|到|的)|以前查(?:过|到|的)|之前查(?:过|到|的)",text)
                     and not re.search(r"再查|重新|也查|现在|今天|最新",text))
@@ -585,7 +616,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
 
 
 def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None, *, market_lookup=None, market_enabled=False, knowledge=None) -> dict:
-    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","shop_record","competition","observation","remove_observation"):
+    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","shop_record","competition","observation","remove_observation","portfolio"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
         raise ValueError("请输入 1 至 6000 个字符")

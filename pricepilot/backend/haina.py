@@ -152,8 +152,14 @@ def parse(data, kind):
 def lookup(key, query, kind, *, timeout=30):
     if kind not in PATHS:
         raise ValueError("请选择已开通的海纳接口")
+    from backend.shared_service import Service, Unavailable
+    if isinstance(key, Service):
+        try:
+            return key.call("market", {"query":query,"kind":kind})
+        except Unavailable as exc:
+            raise HainaError(str(exc)) from None
     if not key:
-        raise ValueError("请先在「海纳密钥」中填写 API Key")
+        raise ValueError("共享比价服务暂未启用。")
     body = ({"query": query} if kind in ("basic", "review") else
             {"product_query": query, "request_from": "haina", "question_id": uuid.uuid4().hex})
     req = Request(GATEWAY + PATHS[kind], method="POST", data=json.dumps(body).encode(),

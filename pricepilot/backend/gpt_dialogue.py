@@ -64,6 +64,17 @@ def settings():
 
 def request_tool(product, history, text, credentials=None, *, research_out=None):
     key, model, base = credentials or settings()
+    from backend.shared_service import Service, Unavailable
+    if isinstance(key, Service):
+        safe_history = [{k: str(t[k])[:1200] for k in ("role","text","feedback") if k in t} for t in history[-8:]]
+        try:
+            result = key.call("dialogue", {"product": {k:v for k,v in product.items() if k in FIELDS},
+                                          "history":safe_history,"message":text})
+        except Unavailable as exc:
+            raise ProviderError(str(exc)) from None
+        if research_out is not None:
+            research_out.update(result["research"])
+        return result["changes"], result["focus"], result["guidance"], result["model"]
     instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
         "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
         "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
@@ -132,6 +143,8 @@ def read_stream(response):
     raise ProviderError("模型数据流提前结束。")
 
 def submit(body, credentials, *, timeout):
+    if os.getenv("PRICEPILOT_MANAGED_PROVIDER") == "1":
+        body = {**body, "max_output_tokens":4096}
     if activity.current():
         body={**body,"stream":True}
         if credentials[1].startswith(("gpt-6","gpt-5","o3","o4")):
