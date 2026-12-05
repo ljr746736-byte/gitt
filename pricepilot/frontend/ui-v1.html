@@ -333,10 +333,25 @@ async function setMarketKey(clear) {
 $('save-haina').onclick=()=>setMarketKey(false);
 $('clear-haina').onclick=()=>setMarketKey(true);
 $('clear-ref').onclick=()=>setReference({clear:true});
-function bubble(text,who){
+function addCitations(container, sources) {
+  for(const source of sources){
+    const url=source.url;
+    if(!/^https?:\/\//i.test(url))continue;
+    const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    link.textContent=source.title || '查看出处';container.append(document.createTextNode(' '),link);
+  }
+}
+function bubble(text,who,citations=[]){
   const d=document.createElement('div');d.className='bubble '+who;
   const lead=who==='bot' && text.match(/^([^。！？\n]{3,70}[。！？])\s*([\s\S]+)$/);
-  if(lead){const strong=document.createElement('strong');strong.textContent=lead[1];d.append(strong,document.createTextNode(lead[2]));}
+  if(citations.length){
+    for(const line of text.split('\n')){
+      const row=document.createElement('div');row.textContent=line;
+      const cited=citations.find(c=>c.text===line);
+      if(cited)addCitations(row,cited.sources);
+      d.append(row);
+    }
+  }else if(lead){const strong=document.createElement('strong');strong.textContent=lead[1];d.append(strong,document.createTextNode(lead[2]));}
   else d.textContent=text;
   $('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;
 }
@@ -444,6 +459,9 @@ function render(data) {
   $('kpi-risk').textContent='待评估';
   if(!r){box.textContent='先试算或录入商品，这里会显示各档售价的依据。';return;}
   marketEvidence(box,r.market_lookup);
+  for(const c of r.market_lookup?.citations || []){
+    const row=entry(box,'scenario',c.text);addCitations(row,c.sources);
+  }
   if(r.business_answer){entry(box,'section-title',r.business_answer.title);entry(box,'scenario-line',r.business_answer.text);}
   const parameters=document.createElement('details');
   parameters.className='ux-details';
@@ -575,7 +593,7 @@ async function call(message,action='message',extra={}){
     $('send').textContent=empty?'帮我定价':'发送';
     lastAssistantIndex=data.state.history.length-1;
     data.state.history.forEach((turn,index)=>{
-      bubble(turn.text,turn.role==='user'?'user':'bot');
+      bubble(turn.text,turn.role==='user'?'user':'bot',turn.market?.citations || []);
       if(turn.role==='assistant')feedbackBar(turn,index);
     });
     $('chat').scrollTop=$('chat').scrollHeight;

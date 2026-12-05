@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import field_evidence, team_contract, sales_questions, market_chat
+from backend import field_evidence, team_contract, sales_questions, market_chat, site_research
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -173,7 +173,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
             restored=dialogue_report.conditional(old_inputs,limit)
         state["last_report"]=dialogue_report.annotate(restored,ledger)
         save_session(sid,state)
-    key, model, _ = gpt.settings()
+    credentials = gpt.settings()
+    key, model, _ = credentials
     initial = "已配置 " + model + "，发送消息后调用。" if key else "本地规则模式 · 尚未配置模型 Key"
     if action == "feedback":
         index, verdict = extra.get("turn"), extra.get("rating")
@@ -205,6 +206,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
             choices[active]=("unknown","skipped",text or "运行分析")
     pending = [active] if active and not choices and not analyze else []
     focus, guidance, actual_model = None, "", None
+    research = {}
     mode, status = "rules", ("本轮由本机处理 · 已配置 "+model if key else initial)
     evidence = state.get("field_evidence", {})
     label = ""
@@ -235,9 +237,9 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
         for k in parsed.get("unknown_fields", []):
             store.assign(product, k, None, "user_input", text)
         store.local_changes(facts, product, pending)
-        if key and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
+        if key and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
             try:
-                changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text)
+                changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text, research_out=research)
                 for change in changes:
                     if _grounded(change, facts) and change["field"] not in choices:
                         # Keep deterministic readings of explicit amounts in this turn, including fee sums.
@@ -278,7 +280,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
     inputs=field_evidence.candidates(inputs,evidence)
-    market_plan = (market_chat.request(text,focus,inputs,state,market_enabled)
+    market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
                    if market_lookup and action=="message" else None)
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
@@ -383,7 +385,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
             status = "本轮由本机核算 · 店主提供的销量与付款信息"
     market_result = None
     if market_plan:
-        market_result = market_chat.answer(market_plan, market_lookup, inputs)
+        web_available=bool(actual_model and research)
+        market_result = market_chat.answer(market_plan, market_lookup, inputs, public_fallback=web_available)
+        if web_available and market_plan["query"]:
+            site_research.enrich(market_result,market_plan,text,reply if report else "",credentials)
         if market_plan["query"]:
             old_market = state.get("market_context") or {}
             previous = (old_market.get("result",{}).get("items",[]) if old_market.get("query")==market_plan["query"] else [])
@@ -403,7 +408,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
     if market_result:
         history[-1]["market"] = {"items":market_result["items"],"needs_key":market_result.get("needs_key",False),
-                                 "query":market_plan["query"],"kinds":market_plan["kinds"]}
+                                 "query":market_plan["query"],"kinds":market_plan["kinds"],
+                                 "citations":market_result.get("citations",[])}
     state.update(product=product, pending=[state["active_field"]] if state["active_field"] else [], last_report=report,
                  status="analysis_ready" if report else "intake")
     save_session(sid, state)

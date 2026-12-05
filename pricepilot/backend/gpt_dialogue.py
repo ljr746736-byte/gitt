@@ -42,6 +42,17 @@ TOOL = {"type":"function", "name":"evaluate_store_prices", "strict":True,
         "guidance":{"type":"string","description":"只在 method 或 clarify 时，针对当前问题给一条具体做法或追问。不要给金额、计算结果、降价或涨价结论。其余留空。"}},
         "required":["changes","focus","guidance"],"additionalProperties":False}}
 
+RESEARCH_KINDS = ("product","deal","review","basic","web")
+TOOL["parameters"]["properties"]["research"] = {
+    "type":"object","additionalProperties":False,
+    "properties":{"kinds":{"type":"array","items":{"type":"string","enum":list(RESEARCH_KINDS)}},
+                  "subject":{"type":"string","description":"商品名、规格或款号，逐字取自本轮或商品档案；代词留空。"},
+                  "topics":{"type":"array","items":{"type":"string"},"description":"本轮原文中需要查的公开属性或条件词，如掉色、退换货、会员券，每项不超过十八字。"},
+                  "pricing_decision":{"type":"boolean"}},
+    "required":["kinds","subject","topics","pricing_decision"]}
+TOOL["parameters"]["required"].append("research")
+
+
 class ProviderError(Exception):
     pass
 
@@ -50,15 +61,16 @@ def settings():
             os.getenv("OPENAI_MODEL") or os.getenv("LLM_MODEL") or MODEL,
             (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/"))
 
-def request_tool(product, history, text, credentials=None):
+def request_tool(product, history, text, credentials=None, *, research_out=None):
     key, model, base = credentials or settings()
-    parts = urlsplit(base)
-    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
-        raise ProviderError("请核对服务端 HTTPS API 地址。")
     instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
         "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
         "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
         "brief 是用一句话给结论，explain 是解释当前建议，experiment 是店主想知道如何试价，fee_limit 是扣除未知费用前每件还能承担多少费用。只提取本轮明确的新事实和纠正，quote 必须逐字来自本轮。撤回填 unknown。"
+        "你可以安排应用去什么值得买查资料。按店主本轮的真实意图选择 research.kinds，可多选。"
+        "product 查相似款报价，deal 查优惠活动及券后条件，review 查评价和使用体验，basic 查商品型号、材质或规格，web 查站内其他公开资料，如售后、保修、具体活动规则。"
+        "定价需要外部参考时，可同时选报价、评价；只算账、不要联网、补充数字或已有资料足够时选空数组。"
+        "pricing_decision 表示本轮也在问自己的标价。subject 只给公开品名/款号，不包含经营数据。"
         "销量和报价不得猜测。渠道抽成为百分数。候选售价只填人民币，不要把券额、试穿数或销量当作价格。"
         "若店主明确反馈上一条没答到，以最新澄清为准。字段说明：" + json.dumps(FIELDS,ensure_ascii=False))
     messages = [{"role":"developer","content":instructions},{"role":"developer","content":
@@ -72,17 +84,7 @@ def request_tool(product, history, text, credentials=None):
     body = {"model":model,"input":messages,"tools":[TOOL],"tool_choice":{"type":"function","name":TOOL["name"]},
             "parallel_tool_calls":False,"store":False}
     body.update(reasoning_options(model))
-    request = Request(base + "/responses", data=json.dumps(body).encode(),
-                      headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-    try:
-        with urlopen(request,timeout=240 if "reasoning" in body else 32) as response:
-            data = json.load(response)
-    except HTTPError as exc:
-        reason = {400:"请核对模型是否支持 Responses 和函数调用",401:"Key 无效",403:"账号没有访问权限",
-                  404:"请检查模型名与项目权限",429:"额度或调用频率受限"}.get(exc.code,"服务未完成请求")
-        raise ProviderError(f"模型接口 HTTP {exc.code}，{reason}。") from None
-    except (OSError,URLError,ValueError):
-        raise ProviderError("模型连接超时、网络不可用或响应格式异常。") from None
+    data = submit(body,(key,model,base),timeout=240 if "reasoning" in body else 32)
     try:
         if data.get("status") != "completed" or not isinstance(data.get("model"),str) or not data["model"]:
             raise ValueError()
@@ -94,6 +96,34 @@ def request_tool(product, history, text, credentials=None):
         if (not isinstance(changes,list) or len(changes)>20 or not all(isinstance(c,dict) for c in changes)
                 or result["focus"] not in FOCUSES or not isinstance(result["guidance"],str)):
             raise ValueError()
+        plan=result.get("research")
+        if research_out is not None and isinstance(plan,dict):
+            kinds=plan.get("kinds")
+            if (isinstance(kinds,list) and len(kinds)<=len(RESEARCH_KINDS) and all(k in RESEARCH_KINDS for k in kinds)
+                    and isinstance(plan.get("subject"),str) and type(plan.get("pricing_decision")) is bool):
+                research_out.update(kinds=list(dict.fromkeys(kinds)),subject=plan["subject"].strip()[:100],
+                                    deciding=plan["pricing_decision"],topics=plan.get("topics",[]) if isinstance(plan.get("topics"),list) else [])
         return changes, result["focus"], result["guidance"][:350], data["model"]
     except (AttributeError,KeyError,IndexError,TypeError,ValueError):
         raise ProviderError("模型未按约定返回定价工具结果。") from None
+
+
+def submit(body, credentials, *, timeout):
+    key, _, base = credentials
+    parts = urlsplit(base)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        raise ProviderError("请核对服务端 HTTPS API 地址。")
+    request = Request(base + "/responses", data=json.dumps(body).encode(),
+                      headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    try:
+        with urlopen(request,timeout=timeout) as response:
+            data = json.load(response)
+            if not isinstance(data,dict):
+                raise ValueError
+            return data
+    except HTTPError as exc:
+        reason = {400:"请核对模型是否支持 Responses 和函数调用",401:"Key 无效",403:"账号没有访问权限",
+                  404:"请检查模型名与项目权限",429:"额度或调用频率受限"}.get(exc.code,"服务未完成请求")
+        raise ProviderError(f"模型接口 HTTP {exc.code}，{reason}。") from None
+    except (OSError,URLError,ValueError):
+        raise ProviderError("模型连接超时、网络不可用或响应格式异常。") from None
