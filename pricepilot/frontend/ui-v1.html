@@ -73,11 +73,11 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <label for="haina-key">海纳 API Key</label><input id="haina-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off">
 <p id="haina-error" class="key-error" role="alert"></p><div class="actions"><button id="clear-haina" class="btn ghost">清除密钥</button><button id="close-haina" class="btn ghost">取消</button><button id="save-haina" class="btn">保存</button></div></dialog>
 <dialog id="keys" class="key-panel">
-<h2>模型设置</h2><p class="sub">本地试算可以直接使用。启用 GPT 后，本轮商品信息和最近对话会发送给 OpenAI。密钥仅保留到退出应用。</p>
+<h2>模型设置</h2><p class="sub">本地试算可以直接使用。启用 GPT 后，本轮商品信息和最近对话会发送给 OpenAI。验证时会向 OpenAI 发送一条“我卖短袖”的测试消息。密钥仅保留到退出应用。</p>
 <label for="apiKey">OpenAI API Key</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="粘贴新密钥">
-<label for="modelName">模型名称</label><input id="modelName" value="gpt-4o-mini" spellcheck="false" autocapitalize="off">
+<label for="modelName">模型名称</label><input id="modelName" value="gpt-6.2-sol" spellcheck="false" autocapitalize="off">
 <p id="config-error" class="key-error" role="alert"></p>
-<div class="actions"><button id="offline" class="btn ghost">使用本地模式</button><button id="closeCfg" class="btn ghost">取消</button><button id="applyCfg" class="btn">启用 GPT</button></div>
+<div class="actions"><button id="offline" class="btn ghost">使用本地模式</button><button id="closeCfg" class="btn ghost">取消</button><button id="applyCfg" class="btn">验证并启用 GPT</button></div>
 </dialog>
 <script>
 let sid=null,busy=false,lastData=null;
@@ -204,7 +204,8 @@ async function configure(offline){
   if(!offline && !key){$('config-error').textContent='请填写新密钥';return;}
   $('applyCfg').disabled=$('offline').disabled=true;
   try{
-    const res=await fetch('/api/model',{method:'POST',headers:localHeaders(),body:JSON.stringify({key,model:$('modelName').value.trim()||'gpt-4o-mini'})});
+    $('config-error').textContent=offline?'':'正在验证这把 Key 能否调用所选模型…';
+    const res=await fetch('/api/model',{method:'POST',headers:localHeaders(),body:JSON.stringify({key,verify:!offline,model:$('modelName').value.trim()||'gpt-6.2-sol'})});
     const data=await res.json();
     if(!res.ok)throw Error(data.error||'设置失败');
     $('keys').close();
@@ -214,7 +215,7 @@ async function configure(offline){
 }
 $('applyCfg').onclick=()=>configure(false);
 $('offline').onclick=()=>configure(true);
-const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价'};
+const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率'};
 function entry(parent, cls, content) {
   const el = document.createElement('div');
   el.className = cls;
@@ -281,24 +282,52 @@ function render(data) {
   $('kpi-risk').textContent=({high:'较高',medium:'关注'})[r.risks.overall_risk]||'待核验';
   $('overview-product').textContent=p.name+' · '+strong.textContent+' · 等待店主判断';
 }
-async function call(message,action='message'){
+function feedbackBar(turn,index){
+  const bar=document.createElement('div');
+  bar.className='actions';
+  bar.style.marginBottom='12px';
+  if(turn.mode==='gpt' && turn.model) entry(bar,'tiny',turn.model);
+  for(const [value,label] of [['helpful','有帮助'],['missed','没答到']]){
+    const btn=document.createElement('button');
+    btn.className='btn ghost';
+    btn.type='button';
+    btn.textContent=(turn.feedback===value?'✓ ':'')+label;
+    btn.setAttribute('aria-pressed',String(turn.feedback===value));
+    btn.onclick=async()=>{
+      if(busy)return;
+      await call('','feedback',{turn:index,rating:value});
+      if(value==='missed'){
+        $('message').placeholder='告诉我哪里没答到，比如：我问的是卖几件能付房租。';
+        $('message').focus();
+      }
+    };
+    bar.appendChild(btn);
+  }
+  $('chat').appendChild(bar);
+}
+async function call(message,action='message',extra={}){
   if(busy)return;
   busy=true;
   for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=true;
   $('status').textContent=action==='message'?'正在理解这一轮…':'读取会话…';
   try{
-    const res=await fetch('/api/agent/message',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,message,action})});
+    const res=await fetch('/api/agent/message',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,message,action,extra})});
     const data=await res.json();
     if(!res.ok)throw Error(data.error||'请求失败');
     sid=data.session_id;
     try{localStorage.setItem(memoryKey,sid);}catch{}
     $('chat').replaceChildren();
     if(!data.state.history.length)bubble(welcome,'bot');
-    for(const turn of data.state.history)bubble(turn.text,turn.role==='user'?'user':'bot');
+    data.state.history.forEach((turn,index)=>{
+      bubble(turn.text,turn.role==='user'?'user':'bot');
+      if(turn.role==='assistant')feedbackBar(turn,index);
+    });
+    $('chat').scrollTop=$('chat').scrollHeight;
     if(message && $('message').value.trim()===message) $('message').value='';
     if(action==='reset') $('message').value='';
+    if(action==='reset'||action==='message') $('message').placeholder='描述商品，或直接问你要决定的事情…';
     render(data);
-    $('status').textContent=action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
+    $('status').textContent=action==='feedback'?'这条反馈已保存到本机':action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
   }catch(e){$('status').textContent='请求失败 · '+e.message;}
   finally{busy=false;for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=false;}
 }

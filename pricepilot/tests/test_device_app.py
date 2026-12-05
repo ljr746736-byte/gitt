@@ -67,6 +67,18 @@ class NativeEntryTests(unittest.TestCase):
         with sqlite3.connect(Path(self.tmp.name)/"agent_sessions.sqlite3") as db:
             self.assertNotIn(secret,"\n".join(db.iterdump()))
 
+    def test_verify_uses_requested_model_and_keeps_old_config_on_failure(self):
+        model,n="gpt-6.2-sol","demo-credential"
+        with patch.object(native_host.gpt_dialogue,"request_tool",return_value=([],"price","",model)) as verify:
+            result=self.post("/api/model",{"key":n,"verify":True})
+        self.assertEqual(result["verified_model"],model)
+        self.assertEqual(verify.call_args.args[-1],(n,model,"https://api.openai.com/v1"))
+        with patch.object(native_host.gpt_dialogue,"request_tool",side_effect=native_host.gpt_dialogue.ProviderError("401")):
+            with self.assertRaises(HTTPError) as error:
+                self.post("/api/model",{"key":"invalid","verify":True})
+        self.assertEqual(error.exception.code,502)
+        self.assertEqual(native_host.gpt_dialogue.settings()[0],n)
+
     def test_invalid_model_and_removal(self):
         with self.assertRaises(HTTPError) as err:
             self.post("/api/model",{"key":"sample","model":"bad\nmodel"})

@@ -17,4 +17,4 @@
 
 ## 定价AI 应用
 
-[Windows 安装程序](releases/1.1/PricePilot-1.1-Windows-x64.exe) · [安卓 APK](releases/1.1/PricePilot-1.1-Android.apk) · [安装和开发说明](pricepilot/README.md)
+[Windows 安装程序](releases/1.2/PricePilot-1.2-Windows-x64.exe) · [安卓 APK](releases/1.2/PricePilot-1.2-Android.apk) · [安装和开发说明](pricepilot/README.md)

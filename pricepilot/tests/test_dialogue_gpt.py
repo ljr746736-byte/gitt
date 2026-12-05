@@ -14,14 +14,13 @@ from backend import gpt_dialogue as gpt
 CASE = "我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？"
 
 
-def packet(message):
-    return io.BytesIO(json.dumps({"choices":[{"message":message}]}).encode())
+def packet(data):
+    return io.BytesIO(json.dumps(data).encode())
 
-
-def tool_return(changes):
-    return packet({"role":"assistant","content":None,"tool_calls":[{"id":"call_9","type":"function",
-        "function":{"name":"evaluate_store_prices","arguments":json.dumps({"changes":changes})}}]})
-
+def tool_return(changes, focus="price", guidance=""):
+    args = {"changes":changes,"focus":focus,"guidance":guidance}
+    return packet({"status":"completed","model":"test-model-2026","output":[{
+        "type":"function_call","name":"evaluate_store_prices","call_id":"call_9","arguments":json.dumps(args)}]})
 
 class Dialogue(unittest.TestCase):
     def setUp(self):
@@ -104,31 +103,30 @@ class Dialogue(unittest.TestCase):
         r=self.turn("我卖短袖，进货价12元，没有其他成本，平台抽成0%，每件至少留0元")
         self.assertEqual(r["report"]["recommendation"]["price"],13)
 
-    def test_tool_protocol_passes_history_and_calculation_back_to_model(self):
+    def test_responses_protocol_returns_verified_model_and_uses_local_calculation(self):
         self.turn(CASE)
         os.environ["OPENAI_API_KEY"]="test-credential"
         changes=[{"field":"min_unit_contribution","value":"4","quote":"留出4元"}]
-        with patch.object(gpt,"urlopen",side_effect=[tool_return(changes),packet({"content":"按这个新条件，可以先试19元。"})]) as post:
+        with patch.object(gpt,"urlopen",return_value=tool_return(changes)) as post:
             r=self.turn("改成留出4元，优先成交。")
         self.assertEqual(r["mode"],"gpt")
+        self.assertIn("test-model-2026",r["model_status"])
         self.assertEqual(r["report"]["recommendation"]["price"],19)
-        self.assertEqual(post.call_count,2)
-        first,second=[c.args[0] for c in post.call_args_list]
-        self.assertEqual(first.full_url,"https://api.openai.com/v1/chat/completions")
-        self.assertEqual(first.get_header("Authorization"),"Bearer test-credential")
-        a,b=[json.loads(req.data) for req in (first,second)]
-        self.assertTrue(any(m.get("content")==CASE for m in a["messages"]))
-        self.assertEqual(a["tool_choice"]["function"]["name"],"evaluate_store_prices")
-        t=next(m for m in b["messages"] if m["role"]=="tool")
-        self.assertEqual(t["tool_call_id"],"call_9")
-        self.assertEqual(json.loads(t["content"])["recommendation"]["price"],19)
+        self.assertIn("19 元",r["reply"])
+        req=post.call_args.args[0]
+        self.assertEqual(req.full_url,"https://api.openai.com/v1/responses")
+        self.assertEqual(req.get_header("Authorization"),"Bearer test-credential")
+        body=json.loads(req.data)
+        self.assertTrue(any(m.get("content")==CASE for m in body["input"]))
+        self.assertEqual(body["tool_choice"]["name"],"evaluate_store_prices")
+        self.assertFalse(body["store"])
         self.assertNotIn("test-credential",json.dumps(r))
 
     def test_unquoted_model_value_never_changes_shop_cost(self):
         self.turn(CASE)
         os.environ["OPENAI_API_KEY"]="test-credential"
         changes=[{"field":"unit_cost","value":"1","quote":"成本12元"},{"field":"fee_rate_pct","value":"0","quote":"为什么"}]
-        with patch.object(gpt,"urlopen",side_effect=[tool_return(changes),packet({"content":"19 元没有达到你的目标。"})]):
+        with patch.object(gpt,"urlopen",return_value=tool_return(changes)):
             r=self.turn("为什么？我之前的成本12元。")
         self.assertEqual(r["state"]["product"]["unit_cost"],12)
         self.assertEqual(r["state"]["product"]["fee_rate_pct"],5)
@@ -144,13 +142,53 @@ class Dialogue(unittest.TestCase):
             r=self.turn("为什么？")
         self.assertIn("未按约定",r["model_status"])
 
-    def test_second_call_failure_keeps_calculated_result(self):
+    def test_model_cannot_replace_arithmetic_with_unverified_prose(self):
         os.environ["OPENAI_API_KEY"]="test-credential"
-        with patch.object(gpt,"urlopen",side_effect=[tool_return([]),TimeoutError()]):
+        with patch.object(gpt,"urlopen",return_value=tool_return([], "method","建议试卖19元，每件能留下20元。")):
             r=self.turn(CASE)
-        self.assertEqual(r["mode"],"rules")
-        self.assertTrue(r["ready"])
-        self.assertIn("29",r["reply"])
+        self.assertEqual(r["mode"],"gpt")
+        self.assertNotIn("留下20元",r["reply"])
+        self.assertIn("29 元每件留下 13.55 元",r["reply"])
+
+    def test_coupon_clarification_settlement_and_removal(self):
+        self.turn(CASE)
+        r=self.turn("只看39元，每单用10元店铺券")
+        self.assertIsNone(r["report"])
+        self.assertIn("承担",r["reply"])
+        r=self.turn("商家全额承担，按券后实付抽成")
+        self.assertEqual(r["report"]["simulation"]["candidate_results"][0]["unit_contribution"],13.55)
+        r=self.turn("没有优惠券")
+        self.assertEqual(r["report"]["simulation"]["candidate_results"][0]["unit_contribution"],23.05)
+
+    def test_feedback_stays_with_original_turn_after_resume(self):
+        self.turn(CASE)
+        r=agent.handle_message(self.sid,"","feedback",{"turn":1,"rating":"missed"})
+        self.assertEqual(len(r["state"]["history"]),2)
+        self.assertEqual(self.turn("","resume")["state"]["history"][1]["feedback"],"missed")
+        with self.assertRaises(ValueError):
+            agent.handle_message(self.sid,"","feedback",{"turn":0,"rating":"helpful"})
+
+    def test_foreign_currency_waits_for_owner_rate(self):
+        r=self.turn("短袖进货价60元，包装和运费6元，平台抽成10%，每件至少留10元。卖19美元还是29美元？")
+        self.assertFalse(r["ready"])
+        r=self.turn("汇率 7.2")
+        self.assertEqual(r["state"]["product"]["candidate_prices"],[136.8,208.8])
+        self.assertIn("人民币",r["reply"])
+
+    def test_invalid_fee_blocks_prior_price_until_corrected(self):
+        self.turn(CASE)
+        self.assertFalse(self.turn("平台抽成改为105%")["ready"])
+        self.assertEqual(self.turn("6%")["state"]["product"]["fee_rate_pct"],6)
+
+    def test_rent_uses_actual_price_even_without_a_product_name_or_goal(self):
+        r=self.turn("进货价30元，包装和运费3元，抽成5%，只看59元。每月房租4610元，卖几件？")
+        self.assertIn("200 件",r["reply"])
+
+    def test_batch_material_allocates_over_expected_units_sold(self):
+        r=self.turn("我做面包。做100个，每个原料3元，只能卖80个，剩下报损。每个卖掉才用包装0.50元，不抽成，每个至少留下1元。卖5元还是6元？")
+        self.assertEqual(r["report"]["recommendation"]["price"],6)
+        self.assertEqual(r["state"]["product"]["unit_cost"],3.75)
+        self.assertIn("1.75 元",r["reply"])
 
     def test_rejects_wrong_endpoint_and_invalid_payload(self):
         os.environ["OPENAI_API_KEY"]="test-credential"

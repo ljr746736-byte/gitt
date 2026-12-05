@@ -1,4 +1,4 @@
-"""OpenAI-compatible chat completion with one pricing tool; credentials stay on the server."""
+"""OpenAI Responses adapter for the pricing conversation."""
 import json
 import os
 from urllib.error import HTTPError, URLError
@@ -18,68 +18,74 @@ FIELDS = {
     "fee_rate_pct":"渠道费率，百分数；5表示5%", "min_unit_contribution":"目标最低单件贡献（元）",
     "quantity":"件数", "candidate_prices":"店主考虑的售价（元，多档用逗号分隔）",
     "goal":"orders（先试成交）或contribution（优先单件贡献）",
-    "brand":"品牌", "style_code":"款号",
+    "brand":"品牌", "style_code":"款号", "rent":"每月房租，以元计",
+    "reference_price":"商品现有实际标价（人民币元）",
+    "tryons":"本次观察中试穿的人数", "purchases":"同批观察中的成交人数，明确零成交可填0",
 }
-TOOL = {"type":"function","function":{"name":"evaluate_store_prices",
-    "description":"将本轮店主明确说出或纠正的字段交给定价程序。仅追问时提供空变更。",
-    "parameters":{"type":"object","properties":{"changes":{"type":"array","items":{"type":"object",
-        "properties":{"field":{"type":"string","enum":list(FIELDS)},"value":{"type":"string"},
-                      "quote":{"type":"string","description":"本轮店主原话中支持变更的原文片段"}},
-        "required":["field","value","quote"],"additionalProperties":False}}},"required":["changes"],"additionalProperties":False}}}
+MODEL = "gpt-6.2-sol"
+FOCUSES = ("price", "coupon", "rent", "adjust", "market", "method", "clarify")
+TOOL = {"type":"function", "name":"evaluate_store_prices", "strict":True,
+    "description":"提取本轮明确事实、识别店主需要的答案。金额由本机计算。",
+    "parameters":{"type":"object","properties":{
+        "changes":{"type":"array","items":{"type":"object","properties":{
+            "field":{"type":"string","enum":list(FIELDS)}, "value":{"type":"string"},
+            "quote":{"type":"string","description":"支持该字段的本轮原文"}},
+            "required":["field","value","quote"],"additionalProperties":False}},
+        "focus":{"type":"string","enum":list(FOCUSES)},
+        "guidance":{"type":"string","description":"只在 method 或 clarify 时，针对当前问题给一条具体做法或追问。不要给金额、计算结果、降价或涨价结论。其余留空。"}},
+        "required":["changes","focus","guidance"],"additionalProperties":False}}
 
 class ProviderError(Exception):
     pass
 
 def settings():
     return (os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "",
-            os.getenv("OPENAI_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini",
+            os.getenv("OPENAI_MODEL") or os.getenv("LLM_MODEL") or MODEL,
             (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/"))
 
-def complete(messages, **options):
-    key,model,base=settings()
-    parts=urlsplit(base)
-    if parts.scheme!="https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+def request_tool(product, history, text, credentials=None):
+    key, model, base = credentials or settings()
+    parts = urlsplit(base)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
         raise ProviderError("请核对服务端 HTTPS API 地址。")
-    req=Request(base+"/chat/completions",data=json.dumps({"model":model,"messages":messages,**options}).encode(),
-                headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-    try:
-        with urlopen(req,timeout=22) as response:
-            body=json.load(response)
-        message=body["choices"][0]["message"]
-        if not isinstance(message,dict):
-            raise ValueError()
-        return message
-    except HTTPError as exc:
-        reason={401:"Key 无效",403:"账号没有访问权限",404:"请检查服务地址或模型名",429:"额度或调用频率受限"}.get(exc.code,"服务未完成请求")
-        raise ProviderError(f"模型接口 HTTP {exc.code}，{reason}。") from None
-    except (OSError,URLError,ValueError,TypeError,IndexError,KeyError):
-        raise ProviderError("模型连接超时、网络不可用或响应格式异常。") from None
+    instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
+        "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
+        "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
+        "只提取本轮明确的新事实和纠正，quote 必须逐字来自本轮。撤回填 unknown。"
+        "销量和报价不得猜测。渠道抽成为百分数。候选售价只填人民币，不要把券额、试穿数或销量当作价格。"
+        "若店主明确反馈上一条没答到，以最新澄清为准。字段说明：" + json.dumps(FIELDS,ensure_ascii=False))
+    messages = [{"role":"developer","content":instructions},{"role":"developer","content":
+        "商品档案："+json.dumps({k:v for k,v in product.items() if k in FIELDS},ensure_ascii=False)}]
+    for turn in history[-8:]:
+        messages.append({"role":turn["role"],"content":turn["text"][:1200]})
+        if turn.get("feedback") == "missed":
+            messages.append({"role":"user","content":"上条回答没答到我的问题。以我的澄清为准。"})
 
-def request_tool(product,history,text):
-    prompt=("你是「定价AI」，帮助服装店主给新品定价。本轮先调用工具，报价和利润交给程序计算。字段为 "+json.dumps(FIELDS,ensure_ascii=False)+
-        "。仅从当前店主原话提取明确的新事实或纠正，参考已有会话消解指代；不要重复旧值，不编造缺失数字。"
-        "不知道或撤回某字段可传 value=unknown；查询为何这样定价时传空数组。quote 必须逐字来自本轮。金额、数量用阿拉伯数字。")
-    messages=[{"role":"system","content":prompt},{"role":"system","content":"上次已知商品资料："+json.dumps({k:v for k,v in product.items() if k in FIELDS},ensure_ascii=False)}]
-    messages.extend({"role":v["role"],"content":v["text"][:1000]} for v in history[-8:])
     messages.append({"role":"user","content":text})
-    assistant=complete(messages,tools=[TOOL],tool_choice={"type":"function","function":{"name":"evaluate_store_prices"}})
+    body = {"model":model,"input":messages,"tools":[TOOL],"tool_choice":{"type":"function","name":TOOL["name"]},
+            "parallel_tool_calls":False,"store":False}
+    request = Request(base + "/responses", data=json.dumps(body).encode(),
+                      headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
-        calls=assistant["tool_calls"]
-        if len(calls)!=1 or calls[0]["function"]["name"]!="evaluate_store_prices" or not calls[0]["id"]:
+        with urlopen(request,timeout=32) as response:
+            data = json.load(response)
+    except HTTPError as exc:
+        reason = {400:"请核对模型是否支持 Responses 和函数调用",401:"Key 无效",403:"账号没有访问权限",
+                  404:"请检查模型名与项目权限",429:"额度或调用频率受限"}.get(exc.code,"服务未完成请求")
+        raise ProviderError(f"模型接口 HTTP {exc.code}，{reason}。") from None
+    except (OSError,URLError,ValueError):
+        raise ProviderError("模型连接超时、网络不可用或响应格式异常。") from None
+    try:
+        if data.get("status") != "completed" or not isinstance(data.get("model"),str) or not data["model"]:
             raise ValueError()
-        changes=json.loads(calls[0]["function"]["arguments"])["changes"]
-        if not isinstance(changes,list) or len(changes)>20 or not all(isinstance(c,dict) for c in changes):
+        calls = [item for item in data["output"] if item["type"] == "function_call"]
+        if len(calls) != 1 or calls[0]["name"] != TOOL["name"]:
             raise ValueError()
-    except (TypeError,ValueError,IndexError,KeyError):
-        raise ProviderError("模型未按约定调用定价工具。") from None
-    messages.append({"role":"assistant","content":assistant.get("content"),"tool_calls":calls})
-    return changes,messages,calls[0]["id"]
-
-def explain(messages,call_id,result):
-    messages=[*messages,{"role":"tool","tool_call_id":call_id,"content":json.dumps(result,ensure_ascii=False)},
-              {"role":"system","content":"用两三句自然中文直接回答店主最新问题，若缺信息就追问工具列出的关键字段。涉及金额和选择只引用本轮工具结果，情景是假设。不要替商家确认改价。"}]
-    message=complete(messages,tools=[TOOL],tool_choice="none")
-    content=message.get("content")
-    if not isinstance(content,str) or not content.strip():
-        raise ProviderError("模型没有返回解读正文。")
-    return content.strip()
+        result = json.loads(calls[0]["arguments"])
+        changes = result["changes"]
+        if (not isinstance(changes,list) or len(changes)>20 or not all(isinstance(c,dict) for c in changes)
+                or result["focus"] not in FOCUSES or not isinstance(result["guidance"],str)):
+            raise ValueError()
+        return changes, result["focus"], result["guidance"][:350], data["model"]
+    except (AttributeError,KeyError,IndexError,TypeError,ValueError):
+        raise ProviderError("模型未按约定返回定价工具结果。") from None

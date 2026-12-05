@@ -2,20 +2,31 @@
 import math
 import re
 import unicodedata
-from decimal import Decimal, InvalidOperation
-from backend.pricing_engine import CostStructure, PriceConstraints, derive_price_floor, unit_economics
+from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from backend.price_scenarios import simulate_price_scenarios
 from backend.pricing_risks import assess_pricing_risks
 from backend.gpt_dialogue import FIELDS
+from backend.shop_questions import merchant_share
 
 NUM=r"(\d+(?:\.\d{1,2})?)"
-QUESTIONS={"name":"这次想给哪件衣服定价？","unit_cost":"一件的进货成本是多少元？",
+QUESTIONS={"name":"这次想给哪件商品定价？","unit_cost":"一件的进货成本是多少元？",
     "other_variable_cost":"每件的包装、运费等其他费用一共多少元？没有请说 0。",
     "fee_rate_pct":"渠道抽成是多少？线下没有抽成可以说 0%。",
     "min_unit_contribution":"扣掉上述费用后，你希望一件至少留下多少元？"}
 
 def normalize(s):
-    return unicodedata.normalize("NFKC",s).strip()
+    s = unicodedata.normalize("NFKC",s).strip()
+    def digits(m):
+        values = dict(zip("零一二三四五六七八九",range(10)), 两=2)
+        total = current = 0
+        for ch in m[0]:
+            if ch in values:
+                current = values[ch]
+            else:
+                total += (current or 1) * {"十":10,"百":100,"千":1000}[ch]
+                current = 0
+        return str(total + current)
+    return re.sub(r"[零一二两三四五六七八九十百千]+(?=块|元|美元|还是|[?？]|收)", digits, s)
 
 def assign(p,key,value,source,quote):
     if key not in FIELDS: return
@@ -36,9 +47,9 @@ def assign(p,key,value,source,quote):
         if any(not x.is_finite() or x<0 or x>10000000 or x.as_tuple().exponent < -2 for x in amounts): return
         if key in ("candidate_prices","quantity") and min(amounts)<=0: return
         if key=="fee_rate_pct" and amounts[0]>=100: return
-        if key=="quantity" and amounts[0]!=int(amounts[0]): return
+        if key in ("quantity","tryons","purchases") and amounts[0]!=int(amounts[0]): return
         if key=="candidate_prices": p[key]=sorted(set(map(float,amounts)))
-        else: p[key]=int(amounts[0]) if key=="quantity" else float(amounts[0])
+        else: p[key]=int(amounts[0]) if key in ("quantity","tryons","purchases") else float(amounts[0])
     if key in p: p["unknown_fields"]=[k for k in p.get("unknown_fields",[]) if k!=key]
     p.setdefault("_sources",{})[key]=source
     p.setdefault("_quotes",{})[key]=quote
@@ -48,9 +59,9 @@ def local_changes(text,product,pending):
     patterns={
         "name":r"(背心|吊带衫|连衣裙|短袖|牛仔裤|防晒衣)",
         "fee_rate_pct":r"(?:抽成|渠道费率|平台费率|费率|手续费率)\s*(?:改为|改成|为|是)?\s*"+NUM+r"\s*[%％]?",
-        "min_unit_contribution":r"(?:至少留|想留|只留|要留|最低贡献|每件留|贡献目标)\s*(?:下|改成|改为|是|为)?\s*"+NUM,
-        "unit_cost":r"(?:进货(?:价|成本)?|拿货价|进价|单件进货成本)\s*(?:改成|改为|为|是)?\s*"+NUM+r"(?![\d.]|\s*件)",
-        "other_variable_cost":r"(?:包装和运费|包装运费|包装费?|其他费用|其他成本|其他变动成本)\s*(?:一共|改为|改成|为|是)?\s*"+NUM,
+        "min_unit_contribution":r"(?:至少想剩|至少留|想留|只留|要留|最低贡献|每件留|贡献目标)\s*(?:下|改成|改为|是|为)?\s*"+NUM,
+        "unit_cost":r"(?:进货(?:价|成本)?|拿货价?|进价|单件进货成本)\s*(?:改成|改为|为|是)?\s*"+NUM+r"(?![\d.]|\s*件)",
+        "other_variable_cost":r"(?:打包寄出|包装和运费|包装运费|包装费?|其他费用|其他成本|其他变动成本)\s*(?:一共|改为|改成|为|是)?\s*"+NUM,
     }
     for key,pattern in patterns.items():
         m=re.search(pattern,s)
@@ -73,6 +84,12 @@ def local_changes(text,product,pending):
         if phrase in s: assign(product,"goal",goal,"user_input",phrase)
     if re.search(r"(?:平台|渠道)?(?:抽成|佣金|手续费)(?:为|是)?(?:零|没有|免收)",s):
         assign(product,"fee_rate_pct",0,"user_input",s)
+    fee = re.search(r"每卖" + NUM + r"(?:元|块)?收" + NUM, s)
+    if fee and float(fee[1]) > 0:
+        assign(product,"fee_rate_pct",round(float(fee[2])*100/float(fee[1]),2),"user_input",fee[0])
+    per_sold = re.search(r"(?:卖掉|售出|卖出)才(?:用|付|产生的?)?(?:包装费?|运费)\s*"+NUM,s)
+    if per_sold:
+        assign(product,"other_variable_cost",per_sold[1],"user_input",per_sold[0])
     if pending:
         if re.fullmatch(r"(暂时)?(跳过|未知|不知道|不确定|不清楚)[。！]?", s):
             assign(product,pending[0],None,"user_input",s)
@@ -88,24 +105,30 @@ def missing(p):
     absent = [k for k in QUESTIONS if p.get(k) is None]
     return sorted(absent, key=lambda k: k in p.get("unknown_fields", []))[:3]
 
+def cost_after_discounts(p):
+    coupon = p.get("coupon",{})
+    cost = Decimal(str(p["unit_cost"])) + Decimal(str(p["other_variable_cost"])) + Decimal(str(merchant_share(coupon)))
+    if coupon.get("basis") == "net":
+        cost -= Decimal(str(coupon.get("amount",0))) * Decimal(str(p["fee_rate_pct"])) / 100
+    return cost
+
+def contribution(p,price):
+    return Decimal(str(price)) * (1 - Decimal(str(p["fee_rate_pct"])) / 100) - cost_after_discounts(p)
+
 def report(p,extra):
-    costs=CostStructure(unit_cogs=p["unit_cost"],other_variable_cost_per_unit=p["other_variable_cost"],
-                        percentage_fee_rate=p["fee_rate_pct"]/100)
-    floor=derive_price_floor(costs,PriceConstraints(min_unit_contribution=p["min_unit_contribution"]))
-    floor=math.ceil(floor*100-1e-8)/100
     supplied=p.get("candidate_prices",[])
-    retained = Decimal(1) - Decimal(str(p["fee_rate_pct"])) / 100
-    cost = Decimal(str(p["unit_cost"])) + Decimal(str(p["other_variable_cost"]))
+    retained = 1 - Decimal(str(p["fee_rate_pct"])) / 100
+    cost = cost_after_discounts(p)
+    amount = Decimal(str(p.get("coupon",{}).get("amount",0)))
     target = Decimal(str(p["min_unit_contribution"]))
-    if Decimal(str(floor)) * retained - cost < target:
-        floor = round(floor + 0.01, 2)
+    floor = float(max(amount, (cost + target) / retained).quantize(Decimal("0.01"), rounding=ROUND_CEILING))
     trial = max(1, math.ceil(floor))
     if Decimal(trial) * retained <= cost:
         trial += 1
     candidates=supplied or [float(trial)]
     rows=[]
     for price in candidates:
-        left=unit_economics(price,costs)["unit_contribution"]
+        left=float(round(Decimal(str(price)) * retained - cost, 4))
         rows.append({"price":price,"unit_contribution":left,"feasible":price>=floor and left>0,"scenarios":[]})
     ok=[row["price"] for row in rows if row["feasible"]]
     chosen=(min(ok) if p.get("goal")=="orders" else max(ok)) if ok else None
@@ -117,7 +140,9 @@ def report(p,extra):
     simulation={"candidate_results":rows,"price_floor":floor}
     if p.get("quantity", 0)>500:
         simulation["scenario_notice"]="本次库存较大，仅展示单件测算。大批量需求情景需另行校准。"
-    if 0 < p.get("quantity", 0) <= 500 and len(candidates)>=2:
+    if amount:
+        simulation["scenario_notice"]="已按用券条件计算单件贡献。券对销量的影响需要实际试卖数据。"
+    if not amount and 0 < p.get("quantity", 0) <= 500 and len(candidates)>=2:
         # Illustrative scenarios are distinct from the owner's constraint-based recommendation.
         scenarios=extra.get("scenarios") or [{"name":n,"reference_units":p["quantity"]*ratio,
             "elasticity":e,"evidence_label":"simulated"} for n,ratio,e in
@@ -139,7 +164,7 @@ def report(p,extra):
 
 def summary(r):
     result=r["recommendation"]
-    start=f"建议先试卖 {result['price']:g} 元。" if result["price"] is not None else ""
+    start=f"建议先试卖 {result['price']:g} 元。" if result["price"] is not None else f"这些报价都不合适，贡献底线是 {r['simulation']['price_floor']:.2f} 元。"
     rows=r["simulation"]["candidate_results"]
     details="；".join(f"{x['price']:g} 元每件留下 {x['unit_contribution']:.2f} 元" for x in rows)
     return start+result["basis"]+(("\n"+details+"。") if details else "")+"\n先记录相近时段的访客和成交，再判断要不要调价。"

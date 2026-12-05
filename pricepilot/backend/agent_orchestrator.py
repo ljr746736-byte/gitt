@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import store_dialogue as store, gpt_dialogue as gpt
+from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
 
@@ -144,6 +144,8 @@ def _grounded(change, text):
     parts = value.replace("，", ",").split(",")
     try:
         amounts = [float(n) for n in parts]
+        if amounts == [0] and field == "purchases" and re.search(r"没人买|零成交|零单|没有成交|无人购买|没人成交",quote):
+            return True
         if not digits:
             return amounts == [0] and bool(re.search(r"无|没有|免|零", quote))
         return all(n in [float(d) for d in digits] for n in amounts)
@@ -155,7 +157,16 @@ def _turn(sid, text, action, extra):
     state = load_session(sid)
     key, model, _ = gpt.settings()
     initial = "已配置 " + model + "，发送消息后调用。" if key else "本地规则模式 · 尚未配置模型 Key"
-    if action in {"resume", "reset"}:
+    if action == "feedback":
+        index, verdict = extra.get("turn"), extra.get("rating")
+        entries = state.get("history", [])
+        if type(index) is not int or not 0 <= index < len(entries) or entries[index]["role"] != "assistant":
+            raise ValueError("请选择这次会话中的一条回答")
+        if verdict not in ("helpful","missed"):
+            raise ValueError("请选择有帮助或没答到")
+        entries[index]["feedback"] = verdict
+        save_session(sid, state)
+    if action in {"resume", "reset", "feedback"}:
         report = state.get("last_report")
         return {"session_id": sid, "state": state, "ready": bool(report), "report": report,
                 "reply": "", "mode": "idle", "model_status": initial}
@@ -163,7 +174,7 @@ def _turn(sid, text, action, extra):
     product = deepcopy(state.get("product", {}))
     history = state.setdefault("history", [])
     pending = state.get("pending", [])
-    tool_context = None
+    focus, guidance, actual_model = None, "", None
     mode, status = "rules", initial
     if text:
         parsed = _extract(text, {"product": {}})
@@ -177,15 +188,16 @@ def _turn(sid, text, action, extra):
         store.local_changes(text, product, pending)
         if key:
             try:
-                changes, messages, call_id = gpt.request_tool(state.get("product", {}), history, text)
+                changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text)
                 for change in changes:
                     if _grounded(change, text):
                         # Keep deterministic readings of explicit amounts in this turn, including fee sums.
                         field = change["field"]
-                        if field in product and product.get("_quotes", {}).get(field) in (text,) and field=="other_variable_cost" and "包装" in text and "运费" in text:
+                        if (field in product and product.get("_quotes",{}).get(field)
+                                and product["_quotes"][field] in text and product.get("_sources",{}).get(field)=="user_input"):
                             continue
-                        store.assign(product, change["field"], change["value"], "user_input_via_model", change["quote"])
-                tool_context = messages, call_id
+                        store.assign(product, field, change["value"], "user_input_via_model", change["quote"])
+                mode, status = "gpt", f"本轮模型 · {actual_model} · 金额由本机核算"
             except gpt.ProviderError as exc:
                 status = f"本轮使用本地规则 · {exc}"
 
@@ -194,8 +206,11 @@ def _turn(sid, text, action, extra):
     if reference and any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand")):
         reference = None
         state.pop("market_reference", None)
+    if text:
+        shop_questions.collect(product, store.normalize(text))
+    blocked = shop_questions.blocker(product)
     missing = store.missing(product)
-    report = None if missing else store.report(product, extra)
+    report = None if missing or blocked else store.report(product, extra)
     questions = [store.QUESTIONS[k] for k in missing]
     if report:
         reply = store.summary(report)
@@ -203,18 +218,23 @@ def _turn(sid, text, action, extra):
         reply = "请再告诉我：" + "\n" + "\n".join(questions)
         if all(k in product.get("unknown_fields", []) for k in missing):
             reply = "这些数值还待核实，暂时无法给出有依据的售价。\n" + "\n".join(questions)
-    if tool_context:
-        result = {"facts": {k:v for k,v in product.items() if k in gpt.FIELDS}, "questions": questions}
-        if report:
-            result.update(recommendation=report["recommendation"], floor=report["simulation"]["price_floor"],
-                          candidates=[{k:v for k,v in x.items() if k!="scenarios"}
-                                      for x in report["simulation"]["candidate_results"]],
-                          evidence=report["evidence_notice"])
-        try:
-            reply = gpt.explain(*tool_context, result)
-            mode, status = "gpt", "本轮由 " + model + " 回复 · 定价由本地引擎计算"
-        except gpt.ProviderError as exc:
-            status = f"本轮使用本地计算结果 · {exc}"
+    if focus in (None,"price"):
+        if re.search(r"房租|租金|保本件数",text):
+            focus = "rent"
+        elif re.search(r"调价|降价|试穿",text):
+            focus = "adjust"
+        elif state.get("waiting_focus") and not re.search(r"换个问题|只比较|先不管",text):
+            focus = state["waiting_focus"]
+    specific = shop_questions.direct(product,report,text,focus)
+    state.pop("waiting_focus",None)
+    if focus in ("rent","adjust") and (not report or "请" in specific or specific.startswith("先确认")):
+        state["waiting_focus"] = focus
+    if blocked:
+        reply = blocked
+    elif specific:
+        reply = specific + ("\n"+reply if product.get("usd_prices") and specific.startswith("按你给的结算汇率") else "")
+    elif focus in ("method","clarify") and guidance and not re.search(r"\d|[零一二两三四五六七八九十百千万点]+(?:元|块|折|件|成)|元|售价为|涨价|降价|提价|调低|调高",guidance):
+        reply = guidance
     if report and reference:
         reference_price = reference["price"]
         chosen = report["recommendation"]["price"]
@@ -227,7 +247,7 @@ def _turn(sid, text, action, extra):
     if text:
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
-                    "model":model if mode=="gpt" else None})
+                    "model":actual_model if mode=="gpt" else None})
     state.update(product=product, pending=missing, last_report=report,
                  status="analysis_ready" if report else "intake")
     save_session(sid, state)
@@ -236,7 +256,7 @@ def _turn(sid, text, action, extra):
 
 
 def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None) -> dict:
-    if action not in ("message", "analyze", "reset", "resume"):
+    if action not in ("message", "analyze", "reset", "resume", "feedback"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
         raise ValueError("请输入 1 至 6000 个字符")

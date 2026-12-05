@@ -15,7 +15,7 @@ from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina
 from backend.price_history import PriceHistory
 
-MODEL = "gpt-4o-mini"
+MODEL = gpt_dialogue.MODEL
 _active = None
 _lifecycle = threading.Lock()
 
@@ -33,6 +33,7 @@ class Device:
         self.lock = threading.Lock()
         self.key = ""
         self.model = MODEL
+        self.verified_model = None
         self.secret = secrets.token_urlsafe(32)
         self.page = html
         with sqlite3.connect(self.database) as db:
@@ -96,8 +97,11 @@ class Device:
                     raise ValueError("密钥中包含空格或换行")
                 if not isinstance(model,str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}",model):
                     raise ValueError("请检查模型名称")
-                self.key, self.model = key, model
-                return {"configured":bool(key), "model":model}
+                observed = None
+                if key and payload.get("verify") is True:
+                    *_, observed = gpt_dialogue.request_tool({}, [], "我卖短袖。", (key,model,self.settings()[2]))
+                self.key, self.model, self.verified_model = key, model, observed
+                return {"configured":bool(key), "model":model, "verified_model":observed}
             if path != "/api/agent/message":
                 raise KeyError(path)
             action = payload.get("action","message")
@@ -106,7 +110,9 @@ class Device:
                 with sqlite3.connect(self.database) as db:
                     row=db.execute("SELECT session_id FROM last_opened WHERE slot=1").fetchone()
                 sid=row[0] if row else None
-            result=agent.handle_message(sid,payload.get("message",""),action)
+            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"))
+            if action in ("resume","feedback","reset") and self.verified_model:
+                result["model_status"] = f"连接已验证 · {self.verified_model}（本次运行）"
             with sqlite3.connect(self.database) as db:
                 db.execute("INSERT OR REPLACE INTO last_opened VALUES(1,?)",(result["session_id"],))
             return result
@@ -155,7 +161,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             if not isinstance(payload,dict):
                 raise ValueError("请求格式无效")
             self.reply(200,self.server.device.handle(urlsplit(self.path).path,payload))
-        except haina.HainaError as exc:
+        except (haina.HainaError, gpt_dialogue.ProviderError) as exc:
             self.reply(502,{"error":str(exc)})
         except KeyError:
             self.reply(404,{"error":"未知功能"})
