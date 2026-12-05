@@ -117,26 +117,27 @@ def collect(p, text):
             p.pop("candidate_prices",None)
 
 
-def blocker(p):
+def blocking_question(p):
     if p.get("yield_unresolved"):
-        return "要把报损算进成本，请补充这批做多少件、每件材料成本、预计能售出多少件。"
+        return "batch_yield", "要把报损算进成本，请补充这批做多少件、每件材料成本、预计能售出多少件。"
     if "invalid_fee" in p:
-        return f"你刚填的抽成是 {p['invalid_fee']}%。请确认实际费率，输入 0% 到低于 100% 的数，我再重算。"
+        return "fee_rate_pct", f"你刚填的抽成是 {p['invalid_fee']}%。请确认实际费率，输入 0% 到低于 100% 的数，我再重算。"
     if p.get("usd_prices") and not p.get("usd_rate"):
-        return "候选售价是美元，成本按人民币记。你实际结算时 1 美元能换多少人民币？发“汇率 7.2”这样的格式，我再按你的汇率算。"
+        return "usd_rate", "候选售价是美元，成本按人民币记。你实际结算时 1 美元能换多少人民币？发“汇率 7.2”这样的格式，我再按你的汇率算。"
     if "coupon" in p:
         c = p["coupon"]
         if "amount" not in c:
-            return "每张券实际减多少元？这里按一件商品用一张券计算。"
+            return "coupon.amount", "每张券实际减多少元？这里按一件商品用一张券计算。"
         if c.get("payer") == "shared" and ("share" not in c or c["share"] > c["amount"]):
-            return "这张券由双方分摊。请先给出每件商家实际承担的券额，并确认平台按标价还是买家实付抽成。"
+            return "coupon.share", "这张券由双方分摊。请先给出每件商家实际承担的券额。"
         if "payer" not in c:
-            return "这张券是商家全额承担，还是平台全额补贴？"
+            return "coupon.payer", "这张券是商家全额承担，还是平台全额补贴？"
         if "basis" not in c and p.get("fee_rate_pct") != 0:
-            return "平台按券前标价还是券后实付抽成？这会改变每件实际留下的钱。"
+            return "coupon.basis", "平台按券前标价还是券后实付抽成？这会改变每件实际留下的钱。"
         if any(x < c["amount"] for x in p.get("candidate_prices",[])):
-            return "候选标价低于券额，这张券能使用的最低订单金额是多少？请先给出符合用券条件的候选价。"
-    return ""
+            return "coupon.eligibility", "候选标价低于券额，这张券能使用的最低订单金额是多少？请先给出符合用券条件的候选价。"
+    return None
+
 
 
 def direct(p, report, text, focus):

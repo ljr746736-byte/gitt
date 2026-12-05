@@ -16,6 +16,7 @@ urlopen = build_opener(NoModelRedirect()).open
 FIELDS = {
     "name":"商品名", "unit_cost":"进货成本（元/件）", "other_variable_cost":"全部逐件附加费用（元/件）",
     "fee_rate_pct":"渠道费率，百分数；5表示5%", "min_unit_contribution":"目标最低单件贡献（元）",
+    "fixed_cost_per_unit":"店主明确给出的每件固定开支分摊（元/件），与月租和逐件附加费分开",
     "quantity":"件数", "candidate_prices":"店主考虑的售价（元，多档用逗号分隔）",
     "goal":"orders（先试成交）或contribution（优先单件贡献）",
     "brand":"品牌", "style_code":"款号", "rent":"每月房租，以元计",

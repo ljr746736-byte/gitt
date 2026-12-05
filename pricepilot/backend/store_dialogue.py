@@ -57,6 +57,7 @@ def assign(p,key,value,source,quote):
 def local_changes(text,product,pending):
     s=normalize(text)
     patterns={
+        "fixed_cost_per_unit":r"(?:每件|单件)?固定(?:成本|开支|费用)(?:分摊)?(?:每件|单件)?\s*(?:为|是|改为)?\s*"+NUM,
         "name":r"(背心|吊带衫|连衣裙|短袖|牛仔裤|防晒衣)",
         "fee_rate_pct":r"(?:抽成|渠道费率|平台费率|费率|手续费率)\s*(?:改为|改成|为|是)?\s*"+NUM+r"\s*[%％]?",
         "min_unit_contribution":r"(?:至少想剩|至少留|想留|只留|要留|最低贡献|每件留|贡献目标)\s*(?:下|改成|改为|是|为)?\s*"+NUM,
@@ -91,9 +92,6 @@ def local_changes(text,product,pending):
     if per_sold:
         assign(product,"other_variable_cost",per_sold[1],"user_input",per_sold[0])
     if pending:
-        if re.fullmatch(r"(暂时)?(跳过|未知|不知道|不确定|不清楚)[。！]?", s):
-            assign(product,pending[0],None,"user_input",s)
-            return
         key=pending[0]
         plain=re.fullmatch(NUM+r"\s*(?:块钱|块|元|%|件)?[。！]?",s)
         if key=="name" and re.fullmatch(r"[\w\u4e00-\u9fff ]{1,24}",s) and not plain:
@@ -137,27 +135,21 @@ def report(p,extra):
     elif len(ok)==1: basis="只有这一档同时达到店主贡献目标且有正贡献。"
     elif p.get("goal")=="orders": basis="你要先试成交，先试过底线的较低一档。"
     else: basis="按单件贡献优先，在过底线的候选价中先试较高一档。"
+    if len(ok)>1 and not p.get("goal"):
+        chosen=None
+        basis=f"两种目标对应不同选择：优先成交可试较低的 {min(ok):g} 元；优先单件贡献可试 {max(ok):g} 元。"
     simulation={"candidate_results":rows,"price_floor":floor}
     if p.get("quantity", 0)>500:
         simulation["scenario_notice"]="本次库存较大，仅展示单件测算。大批量需求情景需另行校准。"
     if amount:
         simulation["scenario_notice"]="已按用券条件计算单件贡献。券对销量的影响需要实际试卖数据。"
-    if not amount and 0 < p.get("quantity", 0) <= 500 and len(candidates)>=2:
-        # Illustrative scenarios are distinct from the owner's constraint-based recommendation.
-        scenarios=extra.get("scenarios") or [{"name":n,"reference_units":p["quantity"]*ratio,
-            "elasticity":e,"evidence_label":"simulated"} for n,ratio,e in
-            [("保守",0.5,-1.6),("中性",1,-1.2),("乐观",1.3,-0.8)]]
+    scenarios=extra.get("scenarios")
+    if scenarios and not amount and 0 < p.get("quantity",0)<=500 and len(candidates)>=2:
         sim=simulate_price_scenarios({**p,"candidate_prices":candidates,"reference_price":p.get("reference_price",candidates[0]),
                                       "inventory_units":p["quantity"],"scenarios":scenarios})
         for row,s in zip(rows,sim["candidate_results"]):
             row["scenarios"]=s.get("scenarios",[]) if row["feasible"] else []
         simulation.update({k:v for k,v in sim.items() if k not in {"candidate_results","price_floor"}})
-        if not p.get("goal") and ok:
-            def base_profit(row):
-                base = next((sc for sc in row["scenarios"] if sc["name"] == "中性"), row["scenarios"][0])
-                return base["contribution_profit"]
-            chosen = max((row for row in rows if row["feasible"]), key=base_profit)["price"]
-            basis = "按中性情景（缺省取首个情景）比较过底线各档的期间贡献利润。需求参数是试算假设。"
     return {"product":p,"recommendation":{"price":chosen,"basis":basis},"simulation":simulation,
             "risks":assess_pricing_risks(extra.get("risk_inputs",{})),"human_approval_required":True,
             "auto_execute":False,"evidence_notice":"单件贡献未扣店铺固定开支。销量情景仅供试算，不能证明实际销量。"}
@@ -166,5 +158,7 @@ def summary(r):
     result=r["recommendation"]
     start=f"建议先试卖 {result['price']:g} 元。" if result["price"] is not None else f"这些报价都不合适，贡献底线是 {r['simulation']['price_floor']:.2f} 元。"
     rows=r["simulation"]["candidate_results"]
+    if result["price"] is None and any(row["feasible"] for row in rows):
+        start=""
     details="；".join(f"{x['price']:g} 元每件留下 {x['unit_contribution']:.2f} 元" for x in rows)
     return start+result["basis"]+(("\n"+details+"。") if details else "")+"\n先记录相近时段的访客和成交，再判断要不要调价。"

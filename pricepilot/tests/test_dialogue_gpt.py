@@ -70,7 +70,7 @@ class Dialogue(unittest.TestCase):
 
     def test_asks_for_unknown_and_accepts_zero(self):
         r=self.turn("我卖短袖，进货价12元")
-        self.assertFalse(r["ready"])
+        self.assertEqual(r["report"]["kind"],"conditional")
         self.assertNotIn("fee_rate_pct",r["state"]["product"])
         r=self.turn("暂时未知")
         self.assertIn("other_variable_cost",r["state"]["product"]["unknown_fields"])
@@ -84,7 +84,7 @@ class Dialogue(unittest.TestCase):
     def test_inventory_with_simulated_evidence(self):
         r=self.turn("库存20件，"+CASE)
         rows=r["report"]["simulation"]["candidate_results"]
-        self.assertEqual(rows[-1]["scenarios"][0]["evidence_label"],"simulated")
+        self.assertEqual(rows[-1]["scenarios"],[])
         self.assertEqual(r["report"]["recommendation"]["price"],29)
 
     def test_what_if_single_new_price_keeps_prior_facts(self):

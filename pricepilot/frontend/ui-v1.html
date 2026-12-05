@@ -45,7 +45,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="pricing-layout">
 <section class="card chat-card"><div class="chat-head"><div><b>定价AI</b><div class="tiny"><span id="model-state">正在读取模型配置…</span></div></div><button class="btn ghost" id="reset">新建会话</button></div>
 <div id="chat" class="chat"><div class="bubble bot">我可以帮你算一件衣服卖多少钱。告诉我进货价，或者直接问“这件 T 恤卖 19 还是 29 元？”</div></div>
-<div class="composer"><div class="inputrow"><textarea id="message" placeholder="描述商品、进货成本、数量或回答我的追问…"></textarea><button class="btn" id="send">发送</button></div><div class="actions"><button class="btn secondary" id="example">试试 19 元和 29 元</button><button class="btn secondary" id="analyze">信息已齐，运行分析</button><span class="tiny" id="status">本地会话自动保存</span></div></div></section>
+<div class="composer"><div class="inputrow"><textarea id="message" placeholder="描述商品、进货成本、数量或回答我的追问…"></textarea><button class="btn" id="send">发送</button></div><div class="actions"><button class="btn secondary" id="example">试试 19 元和 29 元</button><button class="btn secondary" id="analyze">用已有信息分析</button><span class="tiny" id="status">本地会话自动保存</span></div></div></section>
 <aside class="side-stack">
 <div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
 <div class="card"><h3>决策报告</h3><div id="report" class="muted tiny">补齐必要信息后生成</div></div>
@@ -215,7 +215,7 @@ async function configure(offline){
 }
 $('applyCfg').onclick=()=>configure(false);
 $('offline').onclick=()=>configure(true);
-const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率'};
+const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
 function entry(parent, cls, content) {
   const el = document.createElement('div');
   el.className = cls;
@@ -262,11 +262,35 @@ function render(data) {
   $('kpi-price').textContent='—';
   $('kpi-risk').textContent='待评估';
   if(!r){box.textContent='补齐必要信息后生成';return;}
+  if(r.parameters){
+    entry(box,'section-title','参数与假设');
+    const names={known:'已提供',unknown:'未知',pending:'待确认',defaulted:'已同意默认值',not_applicable:'不适用'};
+    for(const [key,slot] of Object.entries(r.parameters)){
+      if(slot.status==='known' && !['fixed_cost_per_unit','unit_cost','other_variable_cost','fee_rate_pct','min_unit_contribution'].includes(key))continue;
+      const value=slot.value==null?'':(' · '+slot.value+(key==='fee_rate_pct'?'%':(['unit_cost','other_variable_cost','fixed_cost_per_unit','min_unit_contribution'].includes(key)?' 元/件':'')));
+      entry(box,'scenario-line',slot.label+'　'+names[slot.status]+(slot.reason==='skipped'?'（已跳过）':'')+value);
+    }
+    for(const assumption of r.assumptions||[])entry(box,'tiny','试算假设 · '+assumption);
+  }
+  if(r.kind==='conditional'){
+    entry(box,'section-title','基础定价报告');
+    entry(box,'',r.recommendation.basis);
+    if(r.sensitivity.length){
+      entry(box,'section-title','候选价测算');
+      for(const row of r.sensitivity){
+        entry(box,'scenario-line','¥'+row.price+' · '+(row.illustrative?'示例抽成 ':'抽成 ')+row.fee_pct+'% → '+row.expression);
+        if(row.after_fixed_cost_per_unit!=null)entry(box,'tiny','分摊固定开支后剩余 ¥'+row.after_fixed_cost_per_unit.toFixed(2));
+      }
+    }else entry(box,'tiny',r.formula);
+    entry(box,'tiny',r.evidence_notice);
+    $('overview-product').textContent=(p.name||'商品')+' · 已生成基础报告';
+    return;
+  }
   const price = r.recommendation.price;
   const card=entry(box,'price-callout','');
   entry(card,'tiny','建议试卖价');
   const strong=document.createElement('strong');
-  strong.textContent=price==null?'暂无可行档位':'¥'+price;
+  strong.textContent=price==null?(r.simulation.candidate_results.some(row=>row.feasible)?'有多个可试价':'暂无可行档位'):'¥'+price;
   card.appendChild(strong);
   entry(card,'tiny',r.recommendation.basis);
   entry(box,'section-title','贡献底线售价　¥'+r.simulation.price_floor.toFixed(2));
@@ -274,6 +298,7 @@ function render(data) {
     const section=entry(box,'scenario','');
     entry(section,'scenario-title','¥'+row.price+'　'+(row.feasible?'达到目标':'未达到目标'));
     entry(section,'scenario-line','每卖一件留下 ¥'+row.unit_contribution.toFixed(2));
+    if(row.after_fixed_cost_per_unit!=null)entry(section,'tiny','分摊固定开支后剩余 ¥'+row.after_fixed_cost_per_unit.toFixed(2));
     for(const sc of row.scenarios) entry(section,'scenario-line',sc.name+'情景试算 · 预计售出 '+sc.expected_sales.toFixed(1)+' 件 · 期间贡献 ¥'+sc.contribution_profit.toFixed(2));
   }
   if(r.simulation.scenario_notice) entry(box,'tiny',r.simulation.scenario_notice);
