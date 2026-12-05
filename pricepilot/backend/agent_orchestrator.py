@@ -5,6 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
+from backend import field_evidence
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -114,17 +115,20 @@ def save_session(session_id: str, state: dict):
         c.execute("INSERT INTO sessions VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at",
                   (session_id,json.dumps(state,ensure_ascii=False),now,now))
 
-def set_market_reference(sid, reference):
+def set_market_reference(sid, reference, match=None):
     if not isinstance(sid, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", sid):
         raise ValueError("请先打开一次定价会话")
     with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
         state = load_session(sid)
         if reference is None:
             state.pop("market_reference", None)
+            state.get("field_evidence",{}).pop("quotes",None)
         else:
             state["market_reference"] = reference
+            if match is not None:
+                field_evidence.add_quote(state.setdefault("field_evidence",{}),reference,match)
         save_session(sid, state)
-        return _turn(sid, "", "resume", {})
+        return _turn(sid, "", "refresh_evidence" if match is not None or state.get("field_evidence") else "resume", {})
 
 
 def _grounded(change, text):
@@ -196,6 +200,21 @@ def _turn(sid, text, action, extra):
     pending = [active] if active and not choices and not analyze else []
     focus, guidance, actual_model = None, "", None
     mode, status = "rules", initial
+    evidence = state.get("field_evidence", {})
+    label = ""
+    if action in ("capture","observation","remove_observation"):
+        evidence = state.setdefault("field_evidence",{})
+        if action=="capture":
+            label=field_evidence.capture(product,evidence,extra)
+        elif action=="observation":
+            label=field_evidence.observation(evidence,extra)
+        else:
+            index=extra.get("index")
+            rows=evidence.get("observations",[])
+            if type(index) is not int or not 0<=index<len(rows) or rows[index]["at"]!=extra.get("at"):
+                raise ValueError("记录已变化，请重新打开")
+            rows.pop(index)
+            label="已移除这组记录"
     if facts:
         parsed = _extract(facts, {"product": {}})
         for k in ("name", "brand", "style_code", "unit_cost", "other_variable_cost", "quantity"):
@@ -226,7 +245,13 @@ def _turn(sid, text, action, extra):
 
     reference = state.get("market_reference")
     old_product = state.get("product", {})
-    if reference and any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand")):
+    changed = any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand"))
+    if changed and facts:
+        product.pop("spec",None)
+        product.pop("tag_price",None)
+        evidence={}
+        state.pop("field_evidence",None)
+    if reference and changed:
         reference = None
         state.pop("market_reference", None)
     if facts:
@@ -240,9 +265,10 @@ def _turn(sid, text, action, extra):
     inputs=slots.effective(product,ledger)
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
+    inputs=field_evidence.candidates(inputs,evidence)
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=state.get("analysis_requested",False)
+    force=state.get("analysis_requested",False) or action in ("capture","observation","remove_observation","refresh_evidence")
     report=None
     if exact:
         report=store.report(inputs,extra)
@@ -252,6 +278,7 @@ def _turn(sid, text, action, extra):
         report=dialogue_report.conditional(inputs,limitation)
     if report:
         dialogue_report.annotate(report,ledger)
+        field_evidence.apply(report,evidence,inputs)
 
     if re.search(r"房租|租金|保本件数",facts): focus="rent"
     elif re.search(r"调价|降价|试穿",facts): focus="adjust"
@@ -321,6 +348,8 @@ def _turn(sid, text, action, extra):
             comparison += ("，与建议价相同" if difference == 0 else
                            f"，建议试卖价比它{'高' if difference > 0 else '低'} {abs(difference):g} 元")
         reply += "\n" + comparison + "。请核对规格和优惠条件。"
+    if label:
+        history.append({"role":"user","text":label,"at":_now()})
     if text:
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
@@ -333,7 +362,7 @@ def _turn(sid, text, action, extra):
 
 
 def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None) -> dict:
-    if action not in ("message", "analyze", "reset", "resume", "feedback"):
+    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","observation","remove_observation"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
         raise ValueError("请输入 1 至 6000 个字符")

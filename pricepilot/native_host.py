@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina
+from backend import capture_scan
 from backend.price_history import PriceHistory
 
 MODEL = gpt_dialogue.MODEL
@@ -78,6 +79,10 @@ class Device:
         return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
 
     def handle(self, path, payload):
+        if path == "/api/intake/voice":
+            return {"draft":capture_scan.voice_draft(payload.get("text"))}
+        if path == "/api/intake/scan":
+            return capture_scan.scan(payload,self.settings())
         if path.startswith("/api/update/") and self.updates is not None:
             return self.updates.handle(path.removeprefix("/api/update/"), payload)
         if path.startswith("/api/market/") and path != "/api/market/reference":
@@ -91,7 +96,7 @@ class Device:
                     if type(snapshot_id) is not int or type(index) is not int:
                         raise ValueError("请选择知识库中已有的报价")
                     ref = self.price_history.reference(snapshot_id, index)
-                return agent.set_market_reference(sid, ref)
+                return agent.set_market_reference(sid, ref,payload.get("match"))
             if path == "/api/model":
                 key, model = payload.get("key"), payload.get("model", MODEL)
                 if not isinstance(key,str) or len(key)>1024 or not key.isascii() and key:
@@ -158,7 +163,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.reply(403,{"error":"请从定价AI应用中操作"})
         try:
             size=int(self.headers.get("Content-Length",0))
-            if self.headers.get_content_type()!="application/json" or not 0<size<=65536:
+            if self.headers.get_content_type()!="application/json" or not 0<size<=(6400000 if urlsplit(self.path).path=="/api/intake/scan" else 65536):
                 raise ValueError("消息格式或长度无效")
             payload=json.loads(self.rfile.read(size))
             if not isinstance(payload,dict):

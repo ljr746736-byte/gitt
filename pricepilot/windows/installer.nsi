@@ -21,7 +21,7 @@ Section
   CreateShortcut "$DESKTOP\定价AI.lnk" "$INSTDIR\PricePilot.exe"
   CreateShortcut "$SMPROGRAMS\定价AI.lnk" "$INSTDIR\PricePilot.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayName" "定价AI"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayVersion" "1.4.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayVersion" "1.5.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayIcon" "$INSTDIR\PricePilot.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

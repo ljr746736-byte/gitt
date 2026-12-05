@@ -8,6 +8,14 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 .market-controls{display:flex;gap:10px;align-items:stretch;margin-top:8px;flex-wrap:wrap}.market-controls input,.market-controls select,.quote-link textarea{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 11px;max-width:100%}.market-controls input{flex:1 1 220px;min-width:0}.market-record{margin:12px 0;overflow-wrap:anywhere}.quote-amount{font-weight:700;color:var(--green);font-size:17px;margin-bottom:3px}.quote-link{margin:5px 0}.quote-link summary{color:var(--green);cursor:pointer;font-size:12px}.quote-link textarea{width:100%;font-size:12px}.market-record button{margin-top:8px}
 
 [hidden]{display:none!important}.update-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.update-line{display:flex;align-items:center;gap:10px;margin:18px 0}.key-panel .update-line input{width:auto;margin:0}.update-notes{white-space:pre-line}.update-notice{color:#174c37;background:#eaf2ec;border:1px solid #b7cebe;padding:7px 12px;border-radius:8px;cursor:pointer}
+
+.field-panel{width:min(620px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box}
+.field-panel [hidden]{display:none!important}.field-panel form{margin:0}
+.field-panel input,.field-panel select,.field-panel textarea{display:block;width:100%;box-sizing:border-box;border:1px solid #cbd7d0;border-radius:7px;background:white;color:#183c30;padding:9px;font:inherit}
+.field-panel label{display:block;font-size:13px;margin:8px 0;color:#274a3c}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.field-heading,.capture-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.capture-tools{justify-content:flex-start;margin:0 0 14px}.field-panel pre{white-space:pre-wrap;max-height:140px;overflow:auto}
+@media(max-width:460px){.field-grid{gap:0 6px}.capture-tools .btn{padding:9px}}
 </style></head><body><div class="app">
 <aside class="sidebar">
 <div class="brand"><div class="brandmark">价</div><span>定价AI</span></div>
@@ -27,6 +35,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <main class="content">
 <section class="page active" id="page-overview">
 <div class="page-head"><div><div class="eyebrow">BUSINESS OVERVIEW</div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
+<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描吊牌 / 进货单</button><button class="btn ghost" data-intake="voice">口述录入</button></div>
 <div class="kpis">
 <div class="card"><div class="kpi-label">商品档案</div><div class="kpi-value" id="kpi-products">—</div><div class="kpi-note">当前会话已录入商品</div></div>
 <div class="card"><div class="kpi-label">本次单位成本</div><div class="kpi-value" id="kpi-cost">—</div><div class="kpi-note">以用户确认的成本为准</div></div>
@@ -35,15 +44,16 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 </div>
 <div class="overview-grid">
 <div class="card"><h2>最近的定价分析</h2><div id="overview-product" class="empty">尚无定价记录。开始一次新品定价后，这里会显示当前商品和分析摘要。</div></div>
-<div class="card"><h2>PricePilot AI 提示</h2><div class="insight"><div class="insight-icon">✳</div><div><b style="font-size:13px">先建立商品事实，再讨论价格</b><div class="tiny" style="margin-top:5px">商品成本、款号、品质规格和市场报价需要标记来源。未知字段保持未知，模拟需求不能当作真实销量预测。</div></div></div><div style="margin-top:14px"><button class="btn secondary" data-goto="pricing">进入智能定价 →</button></div></div>
+<div class="card"><h2>PricePilot AI 提示</h2><div class="insight"><div class="insight-icon">✳</div><div><b style="font-size:13px">先录入商品，再比较试卖价格</b><div class="tiny" style="margin-top:5px">商品成本、款号、品质规格和市场报价需要标记来源。未知字段保持未知，模拟需求不能当作真实销量预测。</div></div></div><div style="margin-top:14px"><button class="btn secondary" data-goto="pricing">进入智能定价 →</button></div></div>
 </div>
 </section>
 <section class="page" id="page-products">
-<div class="page-head"><div><div class="eyebrow">PRODUCT CATALOG</div><h1>商品管理</h1><div class="sub">查看当前分析会话中的商品事实、成本与数据来源。</div></div><button class="btn secondary" data-goto="pricing">＋ 录入商品</button></div>
+<div class="page-head"><div><div class="eyebrow">PRODUCT CATALOG</div><h1>商品管理</h1><div class="sub">查看当前分析会话中的商品事实、成本与数据来源。</div></div><button class="btn secondary" data-intake="manual">＋ 录入商品</button></div>
 <div class="product-grid"><div class="card"><h2>当前商品档案</h2><div id="product-details" class="empty">尚未录入商品</div></div><div class="card"><h2>数据质量与核验</h2><div id="product-quality" class="empty">录入商品后，系统会区分已知、未知与待核验字段。</div></div></div>
 </section>
 <section class="page" id="page-pricing">
 <div class="page-head"><div><div class="eyebrow">AI PRICING WORKSPACE</div><h1>智能定价</h1><div class="sub">描述商品，补齐关键资料，再比较不同价格方案。</div></div><span class="tag good">建议由商家确认</span></div>
+<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描或录入商品</button><button class="btn ghost" data-intake="voice">口述录入</button><button class="btn ghost" data-study>顾客询价 / 试卖</button><button class="btn ghost" data-goto="market">查相似款价格</button></div>
 <div class="pricing-layout">
 <section class="card chat-card"><div class="chat-head"><div><b>定价AI</b><div class="tiny"><span id="model-state">正在读取模型配置…</span></div></div><button class="btn ghost" id="reset">新建会话</button></div>
 <div id="chat" class="chat"><div class="bubble bot">我可以帮你算一件衣服卖多少钱。告诉我进货价，或者直接问“这件 T 恤卖 19 还是 29 元？”</div></div>
@@ -51,13 +61,14 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <aside class="side-stack">
 <div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
 <div class="card"><h3>决策报告</h3><div id="report" class="muted tiny">补齐必要信息后生成</div></div>
+<div class="card"><h3>定价依据</h3><div id="evidence-result" class="tiny"></div></div>
 <div class="card"><h3>市场参考价</h3><div id="market-ref" class="tiny">尚未选择报价</div><div class="actions"><button class="btn secondary" data-goto="market">查商品报价</button><button class="btn ghost" id="clear-ref" hidden>移除报价</button></div></div>
 <div class="card"><h3>当前版本边界</h3><div class="tiny">配置模型后，你发送的商品资料及最近对话会交给所配置的模型服务理解和解释。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></div>
 </aside></div>
 </section>
 <section class="page" id="page-sales"><div class="page-head"><div><div class="eyebrow">SALES ANALYTICS</div><h1>销售分析</h1><div class="sub">日度、月度经营分析将在接入真实销售记录后启用。</div></div></div><div class="card"><div class="empty">尚未接入 POS 或销售流水。请勿将模拟情景当作实际销售数据。后续支持录入成交价、销量、折扣、退款、库存和客流。</div></div></section>
 <section class="page" id="page-market">
-<div class="page-head"><div><h1>商品比价</h1><div class="sub">按款号、面料和规格查找参考商品，再挑一条报价用于定价。</div></div><button id="haina-settings" class="btn secondary">海纳密钥</button></div>
+<div class="page-head"><div><h1>商品比价</h1><div class="sub">按款号、面料和规格查找参考商品，选择同款或相似款，分别比较标价和优惠价。</div></div><button id="haina-settings" class="btn secondary">海纳密钥</button></div>
 <div class="card"><form id="market-history-form">
 <label for="market-query"><b>商品名或款号</b></label>
 <div class="market-controls"><input id="market-query" maxlength="160" placeholder="例如：纯棉 200 克 白色短袖 T 恤">
@@ -70,6 +81,36 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <section class="page" id="page-review"><div class="page-head"><div><div class="eyebrow">BUSINESS REVIEW</div><h1>经营复盘</h1><div class="sub">记录建议价格、实际采用价格和后续经营结果。</div></div></div><div class="card"><div class="empty">当前尚未建立持久化的决策复盘模块。后续接入真实成交与库存记录后，可比较调价前后表现。</div></div></section>
 </main></div></div>
 <nav class="mobile-nav"><button class="active" data-page="overview"><span>▦</span>总览</button><button data-page="products"><span>▣</span>商品</button><button data-page="pricing"><span>✳</span>定价</button><button data-page="market"><span>◎</span>市场</button><button data-page="risk"><span>◇</span>风险</button></nav>
+<dialog id="intake-panel" class="key-panel field-panel">
+<form id="intake-form">
+<div class="field-heading"><h2>录入商品资料</h2><button type="button" class="btn ghost" data-close="intake-panel">关闭</button></div>
+<label>资料来源<select id="intake-source"><option value="invoice">进货单</option><option value="tag">商品吊牌</option><option value="voice">口述</option><option value="manual">手工录入</option></select></label>
+<div id="photo-fields"><label>单据照片<input type="file" id="doc-photo" accept="image/*"></label>
+<label>识别方式<select id="scan-mode"><option value="local">Windows 本机文字识别</option><option value="cloud">发送图片到已配置的 OpenAI 模型</option></select></label>
+<button type="button" class="btn secondary" id="scan-photo">识别照片</button>
+<details id="raw-wrap" hidden><summary>查看识别原文</summary><pre id="raw-ocr"></pre></details>
+<label id="line-wrap" hidden>选择本次录入的商品行<select id="scan-row"></select></label></div>
+<div id="voice-fields" hidden><label for="dictation">口述内容</label><textarea id="dictation" maxlength="2000" placeholder="例如：我卖短袖，进货价12元，卖19还是29元"></textarea><div class="actions"><button type="button" id="dictate" class="btn secondary">语音输入</button><button type="button" id="parse-voice" class="btn secondary">提取字段</button></div></div>
+<p class="tiny" id="intake-hint" role="status">核对商品行、币种和单位，只填写能确认的人民币金额。</p>
+<div class="field-grid">
+<label>商品名称<input id="fi-name" maxlength="80"></label><label>款号<input id="fi-style_code" maxlength="80"></label>
+<label>品牌<input id="fi-brand" maxlength="80"></label><label>面料 / 规格<input id="fi-spec" maxlength="80"></label>
+<label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label>数量（件）<input id="fi-quantity" type="number" min="1" step="1"></label>
+<label>吊牌标价（元）<input id="fi-tag_price" type="number" min="0" step="0.01"></label><label>包装、运费等（元/件）<input id="fi-other_variable_cost" type="number" min="0" step="0.01"></label>
+<label>渠道费率（%）<input id="fi-fee_rate_pct" type="number" min="0" max="99.99" step="0.01"></label><label>最低贡献（元/件）<input id="fi-min_unit_contribution" type="number" min="0" step="0.01"></label>
+<label>要比较的售价（元）<input id="fi-candidate_prices" placeholder="例如 19，29"></label><label>本次试卖目标<select id="fi-goal"><option value="">暂不指定</option><option value="orders">优先成交</option><option value="contribution">优先贡献</option></select></label>
+</div><div class="actions"><button id="confirm-intake" class="btn">确认并计算</button></div></form></dialog>
+
+<dialog id="study-panel" class="key-panel field-panel"><form id="study-form">
+<div class="field-heading"><h2>记录顾客反馈</h2><button type="button" data-close="study-panel" class="btn ghost">关闭</button></div>
+<label>方法<select id="study-method"><option value="survey">匿名询价 · 愿买人数</option><option value="trial">小批试卖 · 付款人数</option></select></label>
+<p class="sub" id="study-guide"></p><div class="field-grid">
+<label>本组售价（元）<input id="study-price" type="number" required min=".01" step=".01"></label>
+<label id="study-n-label"><span>询问人数</span><input id="study-n" required type="number" min="1" step="1"></label>
+<label id="study-yes-label"><span>愿买人数</span><input id="study-yes" required type="number" min="0" step="1"></label>
+<label>观察条件<input id="study-note" maxlength="160" placeholder="例如 周六下午，店内，无促销"></label>
+</div><label class="update-line"><input type="checkbox" id="study-comparable" style="width:auto;display:inline"> 我确认各价格组的商品、渠道和促销条件可比</label><div class="actions"><button id="confirm-study" class="btn">保存本组并更新报告</button></div><p class="tiny" id="study-result" role="status"></p></form><div id="study-records"></div></dialog>
+
 <dialog id="settings-dialog" class="key-panel"><h2>设置</h2><div class="update-actions"><button id="settings-model" class="btn secondary">模型设置</button><button id="settings-updates" class="btn secondary">更新设置</button><button id="settings-close" class="btn ghost">关闭</button></div></dialog>
 <dialog id="updates-dialog" class="key-panel"><h2>更新设置</h2><p>当前版本 <strong id="update-current">…</strong></p>
 <label class="update-line"><input id="update-automatic" type="checkbox">自动检查并提醒我有新版本</label>
@@ -155,7 +196,10 @@ function showSnapshots(snapshots) {
         viewOffer(row,offer);
         const choose=document.createElement('button');
         choose.className='btn secondary';choose.textContent='选为当前商品的参考价';
-        choose.onclick=()=>setReference({snapshot_id:snapshot.id,index});
+        const match=document.createElement('select');
+        match.setAttribute('aria-label','与本店商品的关系');
+        match.add(new Option('相似款','similar'));match.add(new Option('同款同规格','exact'));row.append(match);
+        choose.onclick=()=>setReference({snapshot_id:snapshot.id,index,match:match.value});
         row.appendChild(choose);
       }
     });
@@ -222,7 +266,7 @@ async function configure(offline){
 }
 $('applyCfg').onclick=()=>configure(false);
 $('offline').onclick=()=>configure(true);
-const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
+const fieldNames = {tag_price:'吊牌标价（元）',spec:'面料 / 规格',name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
 function entry(parent, cls, content) {
   const el = document.createElement('div');
   el.className = cls;
@@ -231,6 +275,7 @@ function entry(parent, cls, content) {
   return el;
 }
 function render(data) {
+  showFieldEvidence(data);
   const p = data.state.product || {};
   const ref=data.state.market_reference, refBox=$('market-ref');
   refBox.replaceChildren();
@@ -244,7 +289,9 @@ function render(data) {
       entry(refBox,'scenario-title',gap===0?'建议价与参考报价相同':'建议价比参考报价'+(gap>0?'高':'低')+' ¥'+Math.abs(gap).toFixed(2));
     }
   } else refBox.textContent='尚未选择报价';
-  if (!$('market-query').value.trim() && p.name) $('market-query').value=[p.brand,p.name,p.style_code].filter(Boolean).join(' ');
+  const autoQuery=[p.brand,p.name,p.style_code,p.spec].filter(Boolean).join(' ');
+  if(!$('market-query').value.trim()||$('market-query').value===$('market-query').dataset.suggested)$('market-query').value=autoQuery;
+  $('market-query').dataset.suggested=autoQuery;
   const fields = Object.entries(fieldNames).filter(([k])=>p[k]!=null);
   for (const id of ['profile','product-details']) {
     const box = $(id);
@@ -259,7 +306,7 @@ function render(data) {
     }
   }
   const unknown=(p.unknown_fields||[]).map(k=>fieldNames[k]||k);
-  $('product-quality').textContent = '从店主消息录入 '+fields.length+' 项'+(unknown.length?'。明确未知：'+unknown.join('、'):'。');
+  $('product-quality').textContent = '当前商品已确认 '+fields.length+' 项'+(unknown.length?'。明确未知：'+unknown.join('、'):'。');
   $('kpi-products').textContent=p.name?'1':'—';
   $('kpi-cost').textContent=p.unit_cost!=null && p.other_variable_cost!=null ? '¥'+(p.unit_cost+p.other_variable_cost).toFixed(2):'—';
   const r=data.report, box=$('report');
@@ -281,6 +328,7 @@ function render(data) {
   }
   if(r.kind==='conditional'){
     entry(box,'section-title','基础定价报告');
+    if(r.recommendation.price!=null){entry(box,'scenario-title','建议小批复测 ¥'+r.recommendation.price);$('kpi-price').textContent='¥'+r.recommendation.price;}
     entry(box,'',r.recommendation.basis);
     if(r.sensitivity.length){
       entry(box,'section-title','候选价测算');
@@ -360,7 +408,8 @@ async function call(message,action='message',extra={}){
     if(action==='reset'||action==='message') $('message').placeholder='描述商品，或直接问你要决定的事情…';
     render(data);
     $('status').textContent=action==='feedback'?'这条反馈已保存到本机':action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
-  }catch(e){$('status').textContent='请求失败 · '+e.message;}
+    return true;
+  }catch(e){$('status').textContent='请求失败 · '+e.message;return false;}
   finally{busy=false;for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=false;}
 }
 $('send').onclick=()=>{const v=$('message').value.trim();if(v)call(v);};
@@ -368,6 +417,109 @@ $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.
 $('analyze').onclick=()=>call('','analyze');
 $('reset').onclick=()=>call('','reset');
 $('example').onclick=()=>{$('message').value='我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？';$('message').focus();};
+const intakeKeys=['name','brand','style_code','spec','tag_price','unit_cost','quantity','other_variable_cost','fee_rate_pct','min_unit_contribution','candidate_prices','goal'];
+let draftLines=[],scanGeneration=0;
+const captureHint=t=>{$('intake-hint').textContent=t;};
+function clearFields(){intakeKeys.forEach(k=>{$('fi-'+k).value='';});}
+function fillDraft(d){
+  clearFields();
+  for(const k of intakeKeys)if(d[k]!=null)$('fi-'+k).value=Array.isArray(d[k])?d[k].join('，'):d[k];
+}
+function sourceChanged(){
+  scanGeneration++;draftLines=[];clearFields();
+  $('photo-fields').hidden=!['tag','invoice'].includes($('intake-source').value);
+  $('voice-fields').hidden=$('intake-source').value!=='voice';
+  $('line-wrap').hidden=$('raw-wrap').hidden=true;$('doc-photo').value='';
+  captureHint('核对商品行、币种和单位，再确认写入档案。空白字段会保留原值。');
+}
+$('intake-source').onchange=sourceChanged;
+const isWindows=/Windows/i.test(navigator.userAgent);
+if(!isWindows){$('scan-mode').querySelector('option[value="local"]').disabled=true;$('scan-mode').value='cloud';}
+document.querySelectorAll('[data-intake]').forEach(b=>b.onclick=()=>{
+  $('intake-form').reset();if(!isWindows)$('scan-mode').value='cloud';
+  $('intake-source').value=b.dataset.intake||'invoice';sourceChanged();$('intake-panel').showModal();
+});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('intake-panel').addEventListener('close',()=>{scanGeneration++;$('doc-photo').value='';$('raw-ocr').textContent='';draftLines=[];});
+async function photoData(file){
+  if(!file||!file.type.startsWith('image/')||file.size>25*1024*1024)throw Error('请选择小于 25 MB 的照片。');
+  const image=new Image();const uri=await new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>bad(Error('图片读取失败'));r.readAsDataURL(file);});
+  image.src=uri;await image.decode();
+  const ratio=Math.min(1,2200/Math.max(image.width,image.height));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(image.width*ratio));c.height=Math.max(1,Math.round(image.height*ratio));
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);
+  const jpg=c.toDataURL('image/jpeg',.86);if(jpg.length>5900000)throw Error('照片过大，请裁剪到商品行。');return jpg;
+}
+async function capturePost(route,payload){
+  const r=await fetch('/api/intake/'+route,{method:'POST',headers:localHeaders(),body:JSON.stringify(payload)});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'读取失败');return data;
+}
+$('doc-photo').onchange=()=>{scanGeneration++;draftLines=[];clearFields();$('line-wrap').hidden=$('raw-wrap').hidden=true;};
+$('scan-row').onchange=()=>fillDraft(draftLines[Number($('scan-row').value)]||{});
+$('scan-photo').onclick=async()=>{
+  const generation=++scanGeneration;
+  try{
+    $('scan-photo').disabled=true;$('confirm-intake').disabled=true;captureHint('正在识别照片…');
+    const data=await capturePost('scan',{source:$('intake-source').value,mode:$('scan-mode').value,image:await photoData($('doc-photo').files[0])});
+    if(generation!==scanGeneration)return;
+    draftLines=data.rows;$('raw-ocr').textContent=data.text;$('raw-wrap').hidden=!data.text;
+    $('scan-row').replaceChildren();if(draftLines.length>1)$('scan-row').add(new Option('请选择一行',''));
+    draftLines.forEach((r,i)=>$('scan-row').add(new Option((i+1)+' · '+(r.name||r.style_code||'待核对商品')+(r.unit_cost!=null?' · 单价 ¥'+r.unit_cost:''),String(i))));
+    $('line-wrap').hidden=draftLines.length<=1;fillDraft(draftLines.length===1?draftLines[0]:{});
+    captureHint(draftLines.length>1?'识别到多行，请选中本次要定价的商品，再核对。':draftLines.length?'已读到一条商品记录，请核对后确认。':'请对照原文或照片手工填写可确认的字段。');
+  }catch(e){if(generation===scanGeneration)captureHint(e.message);}
+  finally{$('scan-photo').disabled=false;$('confirm-intake').disabled=false;}
+};
+$('dictate').onclick=()=>{
+  const input=$('dictation');input.focus();
+  if(window.PricePilotVoice){window.PricePilotVoice.start();return;}
+  captureHint(isWindows?'光标已放到口述框。按 Windows 键 + H 开始听写，完成后点「提取字段」。':'点键盘上的麦克风开始口述，再点「提取字段」。');
+};
+window.pricePilotDictated=text=>{if($('intake-panel').open&&$('intake-source').value==='voice')$('dictation').value=text;};
+$('parse-voice').onclick=async()=>{try{const data=await capturePost('voice',{text:$('dictation').value});fillDraft(data.draft);captureHint('请核对口述字段，可直接改正金额。');}catch(e){captureHint(e.message);}};
+$('intake-form').onsubmit=async e=>{
+  e.preventDefault();const fields={};
+  for(const k of intakeKeys){const v=$('fi-'+k).value.trim();if(v)fields[k]=k==='candidate_prices'?v.split(/[，,、/\s]+/).filter(Boolean):v;}
+  const ok=await call('','capture',{source:$('intake-source').value,fields});
+  if(ok){$('intake-panel').close();navigate('pricing');}else captureHint($('status').textContent);
+};
+function studyGuide(){
+  const trial=$('study-method').value==='trial';
+  $('study-guide').textContent=trial?'同一件商品在相近的时段交替试两个价格。保持陈列、促销和销售渠道一致，每位访客计一次。分别记录看过标价的人数、实际付款人数；本测算按每人一件。':'向目标顾客展示同一件商品，每人随机看一个价格，问「这件卖这个价，你愿意今天买吗？」。愿意和不愿意都计入，每位顾客只问一次，分别录入两个价格的结果。';
+  $('study-n-label').querySelector('span').textContent=trial?'接触人数':'询问人数';$('study-yes-label').querySelector('span').textContent=trial?'付款人数':'愿买人数';
+}
+$('study-method').onchange=studyGuide;
+document.querySelectorAll('[data-study]').forEach(b=>b.onclick=()=>{studyGuide();$('study-result').textContent='';$('study-panel').showModal();});
+$('study-form').onsubmit=async e=>{e.preventDefault();const b=$('confirm-study');b.disabled=true;
+  try{const ok=await call('','observation',{method:$('study-method').value,price:$('study-price').value,n:$('study-n').value,yes:$('study-yes').value,note:$('study-note').value.trim(),comparable:$('study-comparable').checked});
+  $('study-result').textContent=ok?'本组已保存，可以录入下一档。':$('status').textContent;
+  if(ok){$('study-n').value=$('study-yes').value=$('study-price').value='';}
+  }finally{b.disabled=false;}
+};
+function showFieldEvidence(data){
+  const records=data.state.field_evidence?.observations||[],list=$('study-records');list.replaceChildren();
+  for(const [i,r] of records.entries()){
+    const line=entry(list,'field-row','');entry(line,'tiny',(r.method==='trial'?'试卖':'问卷')+' ¥'+r.price+' · '+r.yes+'/'+r.n+' 人 '+r.note);
+    const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent='移除';b.onclick=()=>call('','remove_observation',{index:i,at:r.at});line.append(b);
+  }
+  const result=data.report?.field_evidence, box=$('evidence-result');box.replaceChildren();
+  if(!result){box.textContent='录入商品、选取报价或记录一组顾客反馈后，可在这里查看比较。';return;}
+  for(const [k,v] of Object.entries(result.sources||{})){
+    const val=data.state.product?.[k];if(val==null||JSON.stringify(val)!==JSON.stringify(v.value))continue;
+    const name={...fieldNames,spec:'规格',tag_price:'吊牌价',goal:'目标'}[k]||k;
+    entry(box,'tiny',name+' · '+(k==='goal'?(val==='orders'?'优先成交':'优先贡献'):val)+' · '+v.source);
+  }
+  for(const q of result.benchmarks)entry(box,'scenario-line',(q.match==='exact'?'同款':'相似款')+' · '+q.kind+' · '+q.n+' 条 · ¥'+q.low+'–'+q.high+'，中位数 ¥'+q.median);
+  for(const r of result.rows){
+    const row=entry(box,'scenario','');entry(row,'scenario-title','¥'+r.price+(r.candidate?'':'（仅作观察）'));
+    if(r.contribution!=null)entry(row,'tiny','单件贡献 ¥'+r.contribution.toFixed(2));
+    for(const q of result.benchmarks){const gap=r.price-q.median;
+      entry(row,'tiny',(q.match==='exact'?'同款':'相似款')+q.kind+'中位数 ¥'+q.median+' · '+(gap===0?'与该档相同':(gap>0?'该档高 ¥':'该档低 ¥')+Math.abs(gap).toFixed(2)));}
+    for(const m of ['survey','trial'])if(r[m])entry(row,'scenario-line',(m==='trial'?'实际付款':'口头愿买')+' '+r[m].yes+'/'+r[m].n+' 人（'+(r[m].rate*100).toFixed(1)+'%）'+(r[m].per_visitor!=null?' · 每位访客贡献 ¥'+r[m].per_visitor.toFixed(2):''));
+  }
+  for(const note of result.notes)entry(box,'tiny',note);
+}
+
 try{sid=localStorage.getItem(memoryKey);}catch{}
 if (window.pricePilotWindowsUpdates) {
   const settings = $('settings-dialog'), panel = $('updates-dialog');
