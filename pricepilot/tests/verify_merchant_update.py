@@ -12,8 +12,8 @@ import threading
 from zipfile import ZipFile
 
 FEED = Path(__file__).resolve().parents[2] / "updates"
-OLD = "1.7.5"
-NEW = "1.7.6"
+OLD = "1.7.6"
+NEW = "1.7.7"
 START = "我卖短袖，进价12元，包装1元，平台抽成5%。卖19元或29元，每卖一件分别能剩多少钱？"
 CASES = {
     "原会话续算":[
@@ -199,6 +199,37 @@ def verify(args):
             page.get_by_role("button",name="进货单原图",exact=False).click()
             expect(page.locator("#proof-fields")).to_contain_text("采购件数：20")
             assert page.locator("#proof-image").evaluate("(e)=>e.complete && e.naturalWidth===300")
+            page.locator('[data-close="proof-panel"]').click()
+            page.locator('[data-page="pricing"]:visible').first.click()
+            page.locator("#reset").click()
+            expect(page.locator(".bubble.bot")).to_have_count(0)
+            tools = page.locator("#other-tools")
+            if not tools.evaluate("(e)=>e.open"):
+                tools.locator("summary").click()
+            page.locator("#open-team").click()
+            page.locator("#team-file").set_input_files(FEED.parent/"TEAM-EXAMPLE.json")
+            expect(page.locator("#team-cost-wrap")).to_be_visible()
+            expect(page.locator("#team-accept")).to_be_disabled()
+            page.locator("#team-cost").select_option("defer")
+            page.locator("#team-accept").click()
+            expect(page.locator(".bubble.bot").last).to_contain_text("97.22")
+            expect(page.locator(".bubble.bot").last).to_contain_text("95.22")
+            send("针织衫成本确认","按整件总额算",["90","95.22"])
+            send("针织衫续算","抽成从2%改成3%，再算一次",["93.33"])
+            send("报价条件","导入的两家报价分别多少，有什么条件？",["测试店 A","199","测试店 B","169","需会员","模拟"])
+            page.reload()
+            expect(page.locator("#profile")).to_contain_text("90 元/件")
+            drawer=page.locator("#analysis-drawer")
+            if not drawer.evaluate("(e)=>e.open"):
+                drawer.locator(":scope > summary").click()
+            with page.expect_download() as downloaded:
+                page.get_by_role("button",name="导出团队核算文件").click()
+            saved = out/"confirmed-garment.json"
+            downloaded.value.save_as(saved)
+            handoff=json.loads(saved.read_bytes())
+            assert handoff["TrialPlan"]["custom"]["contribution_per_piece_yuan"]==93.33
+            assert handoff["MarketQuote"][0]["source_name"]=="测试店 A"
+            assert handoff["competition_scenario"]["stock"] is None
             assert not errors, errors
         video=page.video
         ctx.close()
