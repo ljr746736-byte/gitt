@@ -47,12 +47,15 @@ class PriceHistory:
             snapshot_id = cursor.lastrowid
         return {"id": snapshot_id, "provider": provider, "query": query, "checked_at": checked, "kind": kind, "offers": offers}
 
-    def recent(self, provider, query=None, limit=20):
+    def recent(self, provider, query=None, limit=20, kinds=None):
         sql = "SELECT id,provider,query,checked_at,offers_json,kind FROM market_snapshots WHERE provider=?"
         params = [provider]
         if query is not None:
             sql += " AND query_key=?"
             params.append(query_key(query))
+        if kinds:
+            sql += " AND kind IN (" + ",".join("?" for _ in kinds) + ")"
+            params.extend(kinds)
         with closing(sqlite3.connect(self.database)) as db:
             rows = db.execute(sql + " ORDER BY id DESC LIMIT ?", [*params, limit]).fetchall()
         return [{"id": i, "provider": p, "query": q, "checked_at": t, "kind": kind, "offers": json.loads(data)}

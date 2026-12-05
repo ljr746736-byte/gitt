@@ -30,7 +30,7 @@ def reasoning_options(model):
         return {"reasoning": {"mode": "pro", "effort": "max"}}
     return {}
 
-FOCUSES = ("price", "coupon", "rent", "adjust", "market", "method", "clarify")
+FOCUSES = ("price", "coupon", "rent", "adjust", "market", "method", "clarify", "brief", "explain", "experiment", "fee_limit")
 TOOL = {"type":"function", "name":"evaluate_store_prices", "strict":True,
     "description":"提取本轮明确事实、识别店主需要的答案。金额由本机计算。",
     "parameters":{"type":"object","properties":{
@@ -58,7 +58,7 @@ def request_tool(product, history, text, credentials=None):
     instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
         "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
         "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
-        "只提取本轮明确的新事实和纠正，quote 必须逐字来自本轮。撤回填 unknown。"
+        "brief 是用一句话给结论，explain 是解释当前建议，experiment 是店主想知道如何试价，fee_limit 是扣除未知费用前每件还能承担多少费用。只提取本轮明确的新事实和纠正，quote 必须逐字来自本轮。撤回填 unknown。"
         "销量和报价不得猜测。渠道抽成为百分数。候选售价只填人民币，不要把券额、试穿数或销量当作价格。"
         "若店主明确反馈上一条没答到，以最新澄清为准。字段说明：" + json.dumps(FIELDS,ensure_ascii=False))
     messages = [{"role":"developer","content":instructions},{"role":"developer","content":

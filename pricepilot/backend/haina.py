@@ -8,10 +8,11 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from backend.price_history import cny_amount
+from backend import haina_mcp
 
 PROVIDER = "什么值得买·海纳"
 GATEWAY = "https://gw-openapi.zhidemai.com"
-PATHS = {"product": "/product/v1", "deal": "/hj-search/discount/v2", "basic": "/kg_basic/api/v1/search"}
+PATHS = {"product": "/product/v1", "deal": "/hj-search/discount/v2", "basic": "/kg_basic/api/v1/search", "review": "/kg_comment/api/v1/search"}
 HTTP_HINTS = {
     401: "海纳没有接受这把密钥。请复制完整的海纳 API Key，重新填写。",
     402: "海纳报告可用额度不足。请查看海纳控制台的额度和使用统计。",
@@ -21,6 +22,10 @@ HTTP_HINTS = {
 
 
 class HainaError(Exception):
+    pass
+
+
+class PermissionDenied(HainaError):
     pass
 
 
@@ -92,12 +97,43 @@ def _quotes(rows, kind):
     return offers
 
 
+def _reviews(entities):
+    rows = []
+    seen = set()
+    for item in entities:
+        if not isinstance(item, dict) or not isinstance(item.get("entity_comments"), list):
+            continue
+        title = _text(item.get("entity_name"))
+        for comment in item["entity_comments"]:
+            if not title or not isinstance(comment, dict):
+                continue
+            point = _text(comment.get("attribute_value"))
+            links = comment.get("list_link")
+            if not point or not isinstance(links, list):
+                continue
+            source = next((link for link in links if isinstance(link, dict) and _link(link.get("link"))), None)
+            if not source or (title, point) in seen:
+                continue
+            seen.add((title, point))
+            rows.append({"title": title, "type": _text(comment.get("attribute_name")),
+                         "dimension": _text(comment.get("dimension")), "point": point,
+                         "source": _text(source.get("title")) or "海纳收录文章", "url": _link(source["link"])})
+    return rows
+
+
 def parse(data, kind):
     if not isinstance(data, dict):
         raise HainaError("海纳响应格式异常，本次没有保存。")
-    if kind == "basic":
+    if kind in ("basic", "review"):
         if data.get("success") is not True or not isinstance(data.get("search_result"), list):
-            raise HainaError("海纳没有返回有效的商品资料。请核对接口权限或稍后再试。")
+            code = str(data.get("error_code", ""))
+            if code == "403":
+                raise PermissionDenied(HTTP_HINTS[403])
+            if code in {str(v) for v in HTTP_HINTS}:
+                raise HainaError(HTTP_HINTS[int(code)])
+            raise HainaError("查询未成功，请核对对应接口权限或稍后再试。")
+        if kind == "review":
+            return _reviews(data["search_result"])
         return [{"title": _text(r.get("entity_name")), "brand": _text(r.get("brand")),
                  "description": _text(r.get("entity_description"), 500)}
                 for r in data["search_result"] if isinstance(r, dict) and _text(r.get("entity_name"))]
@@ -113,24 +149,42 @@ def parse(data, kind):
     return _quotes(envelope["rows"], kind)
 
 
-def lookup(key, query, kind):
+def lookup(key, query, kind, *, timeout=30):
     if kind not in PATHS:
         raise ValueError("请选择已开通的海纳接口")
     if not key:
         raise ValueError("请先在「海纳密钥」中填写 API Key")
-    body = ({"query": query} if kind == "basic" else
+    body = ({"query": query} if kind in ("basic", "review") else
             {"product_query": query, "request_from": "haina", "question_id": uuid.uuid4().hex})
     req = Request(GATEWAY + PATHS[kind], method="POST", data=json.dumps(body).encode(),
                   headers={"Content-Type": "application/json", "Accept": "application/json", "x-api-key": key})
     try:
-        with _open(req, timeout=30) as response:
+        with _open(req, timeout=timeout) as response:
             raw = response.read(8 * 1024 * 1024 + 1)
         if len(raw) > 8 * 1024 * 1024:
             raise HainaError("海纳结果过大，请输入更具体的商品名或款号。")
         return parse(json.loads(raw), kind)
+    except PermissionDenied:
+        if kind == "review":
+            return _review_tool(key,query,timeout)
+        raise
     except HTTPError as exc:
+        if kind=="review" and exc.code==403:
+            return _review_tool(key,query,timeout)
         raise HainaError(HTTP_HINTS.get(exc.code, f"海纳返回 HTTP {exc.code}，请稍后重试。")) from None
     except (TimeoutError, URLError, HTTPException, OSError):
         raise HainaError("未能连上海纳或请求超时，请检查网络后重试。") from None
     except (UnicodeError, json.JSONDecodeError):
         raise HainaError("海纳响应无法解析，本次没有保存。") from None
+
+def _review_tool(key, query, timeout):
+    try:
+        return haina_mcp.reviews(key,query,_open,GATEWAY,parse,timeout)
+    except HTTPError as exc:
+        if exc.code==403:
+            raise HainaError("商品评价 API 和 MCP 均未获授权，请核对海纳的商品评论权限。") from None
+        raise HainaError(HTTP_HINTS.get(exc.code,"海纳 MCP 评价查询失败。")) from None
+    except (OSError,HTTPException):
+        raise HainaError("评价 API 拒绝访问，海纳 MCP 暂未连通。") from None
+    except (TypeError,ValueError,AttributeError):
+        raise HainaError("评价 API 拒绝访问，海纳 MCP 未返回可核对的评价。") from None

@@ -1,4 +1,5 @@
 """Private loopback service shared by the Windows and Android application windows."""
+from datetime import datetime, timezone
 import hmac
 import json
 import os
@@ -33,7 +34,7 @@ class Device:
         self.app_trials = AppTrials(self.database)
         self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
         self.market_lock = threading.Lock()
-        self.last_lookup = 0.0
+        self.last_lookup = {}
         self.lock = threading.Lock()
         self.key = ""
         self.model = MODEL
@@ -63,7 +64,7 @@ class Device:
             raise ValueError("请输入 160 字以内的商品名称或款号")
         query = query.strip()
         if path == "/api/market/history":
-            return {"snapshots": self.price_history.recent(haina.PROVIDER, query or None)}
+            return {"snapshots": self.price_history.recent(haina.PROVIDER, query or None, kinds=("product","basic","deal"))}
         if path != "/api/market/search":
             raise KeyError(path)
         if not query:
@@ -73,12 +74,32 @@ class Device:
             raise ValueError("请选择有效的海纳接口")
         with self.market_lock:
             now = time.monotonic()
-            if now - self.last_lookup < 0.21:
+            if now - self.last_lookup.get(kind, 0.0) < 0.21:
                 raise ValueError("查询过于频繁，请稍后再试")
-            self.last_lookup = now
+            self.last_lookup[kind] = now
             key = self.market_key
         offers = haina.lookup(key, query, kind)
         return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
+
+    def chat_lookup(self, query, kind, refresh):
+        old = next(iter(self.price_history.recent(haina.PROVIDER, query, limit=1, kinds=(kind,))), None)
+        if old and not refresh:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(old["checked_at"])
+            if 0 <= age.total_seconds() < 900:
+                return {"snapshot": old, "cached": True}
+        if not self.market_key:
+            return {"error": "请连接海纳密钥。", "missing_key": True, "snapshot": old, "cached": True}
+        try:
+            with self.market_lock:
+                now = time.monotonic()
+                if now - self.last_lookup.get(kind, 0.0) < 0.21:
+                    raise ValueError("请求较密，请稍后再查。")
+                self.last_lookup[kind] = now
+                key = self.market_key
+            offers = haina.lookup(key, query, kind, timeout=7)
+            return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
+        except (haina.HainaError, ValueError) as exc:
+            return {"error": str(exc), "snapshot": old, "cached": True}
 
     def handle(self, path, payload):
         if path == "/api/team/preview":
@@ -134,7 +155,7 @@ class Device:
                 with sqlite3.connect(self.database) as db:
                     row=db.execute("SELECT session_id FROM last_opened WHERE slot=1").fetchone()
                 sid=row[0] if row else None
-            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"))
+            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"), market_lookup=self.chat_lookup, market_enabled=bool(self.market_key))
             result["report_id"]=decisions.report_id(result.get("report"))
             result["decision"]=decisions.public(decisions.latest(result["state"],result["report_id"]))
             result["state"].pop("decisions",None)

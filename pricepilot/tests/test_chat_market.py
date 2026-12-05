@@ -1,0 +1,122 @@
+import io
+import json
+import tempfile
+import unittest
+from email.message import Message
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from backend import agent_orchestrator as agent, gpt_dialogue, haina, market_chat
+from native_host import Device
+
+PRICE_ROW = {"title":"测试款纯棉短袖", "page_price":"24.90", "mall_name":"测试店", "url":"https://example.com/shirt"}
+REVIEW_ROW = {"entity_name":"测试款纯棉短袖","entity_comments":[
+    {"attribute_name":"优点","attribute_value":"面料柔软","dimension":"面料","list_link":[{"link":"https://example.com/a","title":"测试来源 A"}]},
+    {"attribute_name":"缺点","attribute_value":"尺码偏小","dimension":"尺码","list_link":[{"link":"https://example.com/b","title":"测试来源 B"}]},
+    {"attribute_value":"不可证实","list_link":[{"link":"javascript:bad"}]}]}
+PROMPT = "我开服装店，纯棉短袖进价12元，卖19还是29元？包装和抽成我不知道，先帮我算。"
+
+def sample(key,query,kind,**kwargs):
+    if kind=="review":
+        return haina.parse({"success":True,"search_result":[REVIEW_ROW]},"review")
+    return haina.parse({"error_code":0,"data":{"rows":[PRICE_ROW,{**PRICE_ROW,"title":"衣架收纳袋","page_price":"1","url":"https://example.com/other"}]}},"product")
+
+class ChatMarket(unittest.TestCase):
+    def setUp(self):
+        temp=self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(agent,"DB_PATH",Path(temp)/"initial"))
+        self.enterContext(patch.object(gpt_dialogue,"settings",gpt_dialogue.settings))
+        self.device=Device(temp,"")
+        self.device.market_key="test-only"
+        self.sid=None
+        self.lookup=self.enterContext(patch.object(haina,"lookup",side_effect=sample))
+
+    def say(self, text):
+        res=self.device.handle("/api/agent/message",{"session_id":self.sid,"message":text})
+        self.sid=res["session_id"]
+        return res
+
+    def test_decision_without_market_keyword_runs_both_and_keeps_sources_on_reopen(self):
+        r=self.say(PROMPT)
+        self.assertEqual(sorted(call.args[2] for call in self.lookup.call_args_list),["product","review"])
+        self.assertTrue(all(call.args[1]=="纯棉 短袖" for call in self.lookup.call_args_list))
+        self.assertIn("先报 29 元",r["reply"])
+        self.assertIn("24.9 元",r["reply"])
+        self.assertIn("尺码偏小",r["reply"])
+        self.assertIn("高于这批报价",r["reply"])
+        self.assertNotIn("打开「商品比价」",r["reply"])
+        self.assertNotIn("不可证实",r["reply"])
+        self.assertEqual(len(r["report"]["market_lookup"]["items"]),3)
+        self.assertIsNone(r["report"]["recommendation"]["price"])
+        self.assertFalse(r["report"]["auto_execute"])
+        res=self.device.handle("/api/agent/message",{"action":"resume","session_id":self.sid})
+        self.assertEqual(res["state"]["history"][-1]["market"]["items"],r["report"]["market_lookup"]["items"])
+        self.assertEqual(self.lookup.call_count,2)
+        r=self.say("顾客都怎么说？")
+        self.assertEqual(self.lookup.call_count,2)
+        self.assertTrue(all(row["cached"] for row in r["state"]["history"][-1]["market"]["items"]))
+
+    def test_no_key_ask_once_then_search_in_place_and_respect_opt_out(self):
+        self.device.market_key=""
+        r=self.say("帮我查一下商品评价")
+        self.assertIn("发品名或款号",r["reply"])
+        r=self.say("纯棉短袖")
+        self.assertTrue(r["state"]["history"][-1]["market"]["needs_key"])
+        self.assertEqual(self.lookup.call_count,0)
+        self.device.handle("/api/market/key",{"key":"test-only"})
+        r=self.say("帮我查「纯棉短袖」的评价")
+        self.assertIn("尺码偏小",r["reply"])
+        self.assertEqual(self.lookup.call_count,1)
+        r=self.say("不要联网，短袖进价12元，卖19还是29元？先算")
+        self.assertEqual(self.lookup.call_count,1)
+
+    def test_prices_survive_review_denial_empty_irrelevant_results_not_invented(self):
+        def limited(key,query,kind,**kw):
+            if kind=="review": raise haina.HainaError("商品评论未授权")
+            return sample(key,query,kind)
+        self.lookup.side_effect=limited
+        r=self.say(PROMPT)
+        self.assertIn("24.9 元",r["reply"])
+        self.assertIn("商品评论未授权",r["reply"])
+        self.assertNotIn("尺码偏小",r["reply"])
+        self.lookup.side_effect=lambda *a,**kw:[]
+        self.device.last_lookup.clear()
+        r=self.say("重新查「不同款衬衫」的评价")
+        self.assertIn("没有能核对来源",r["reply"])
+
+    def test_explicit_named_product_and_stale_price_on_outage(self):
+        p=market_chat.request("帮我查一下索尼 WH1000XM6 的商品评价",None,{}, {},True)
+        self.assertEqual(p["query"],"索尼 WH1000XM6")
+        self.say(PROMPT)
+        self.lookup.side_effect=haina.HainaError("网络超时")
+        self.device.last_lookup.clear()
+        r=self.say("重新查这款的网上价格")
+        self.assertIn("历史记录",r["reply"])
+        self.assertTrue(r["state"]["history"][-1]["market"]["items"][0]["cached"])
+
+class MCPContract(unittest.TestCase):
+    def test_api_denied_mcp_negotiates_advertised_tool_and_parses_sse(self):
+        def wire(req,timeout):
+            if req.full_url.endswith("/kg_comment/api/v1/search"):
+                raise HTTPError(req.full_url,403,"forbidden",{},None)
+            self.assertEqual(req.full_url,haina.GATEWAY+"/ai-mcp/streamable/mcp")
+            self.assertEqual(req.get_header("X-api-key"),"test-only")
+            data=json.loads(req.data)
+            method=data["method"]
+            if method=="initialize": result={"protocolVersion":"2025-06-18"}
+            else:
+                self.assertEqual(req.get_header("Mcp-session-id"),"test-session")
+                result={"tools":[{"name":"product_comment_search","inputSchema":{"properties":{"query":{"type":"string"}}}}]}
+            if method=="tools/call":
+                self.assertEqual(data["params"],{"name":"product_comment_search","arguments":{"query":"短袖"}})
+                result={"content":[{"type":"text","text":json.dumps({"success":True,"search_result":[REVIEW_ROW]})}]}
+            body=json.dumps({"jsonrpc":"2.0","id":data.get("id"),"result":result}).encode()
+            response=io.BytesIO(b"event: message\ndata: "+body+b"\n\n" if method=="tools/call" else body)
+            response.headers=Message()
+            response.headers["Content-Type"]="text/event-stream" if method=="tools/call" else "application/json"
+            response.headers["Mcp-Session-Id"]="test-session"
+            return response
+        with patch.object(haina,"_open",side_effect=wire) as client:
+            self.assertEqual([r["point"] for r in haina.lookup("test-only","短袖","review")],["面料柔软","尺码偏小"])
+        self.assertEqual(client.call_count,5)

@@ -67,7 +67,8 @@ class HainaContractTests(unittest.TestCase):
                 device.handle("/api/market/key", {"key":"local-test-placeholder"})
                 with patch.object(haina, "_open", return_value=io.BytesIO(json.dumps(PRODUCT).encode())):
                     snapshot = device.handle("/api/market/search", {"kind":"product","query":"短袖"})["snapshot"]
-                turn = device.handle("/api/agent/message", {"message":"我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？"})
+                with patch.object(haina, "lookup", return_value=[]):
+                    turn = device.handle("/api/agent/message", {"message":"我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？"})
                 sid = turn["session_id"]
                 device.handle("/api/market/reference", {"session_id":sid,"snapshot_id":snapshot["id"],"index":0})
                 turn = device.handle("/api/agent/message", {"session_id":sid,"action":"analyze"})

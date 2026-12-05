@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import field_evidence, team_contract, sales_questions
+from backend import field_evidence, team_contract, sales_questions, market_chat
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -157,7 +157,7 @@ def _grounded(change, text):
         return False
 
 
-def _turn(sid, text, action, extra):
+def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
     state = load_session(sid)
     migrating = "field_states" not in state
     ledger = slots.initialize(state)
@@ -223,6 +223,8 @@ def _turn(sid, text, action, extra):
                 raise ValueError("记录已变化，请重新打开")
             rows.pop(index)
             label="已移除这组记录"
+    if market_lookup and active == "name" and (market_chat.REVIEW.search(text) or market_chat.PRICE.search(text)):
+        pending = []
     if facts:
         parsed = _extract(facts, {"product": {}})
         for k in ("name", "brand", "style_code", "unit_cost", "other_variable_cost", "quantity"):
@@ -259,6 +261,8 @@ def _turn(sid, text, action, extra):
         product.pop("tag_price",None)
         evidence={}
         state.pop("field_evidence",None)
+    if changed and facts:
+        state.pop("market_context",None)
     if reference and changed:
         reference = None
         state.pop("market_reference", None)
@@ -274,9 +278,13 @@ def _turn(sid, text, action, extra):
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
     inputs=field_evidence.candidates(inputs,evidence)
+    market_plan = (market_chat.request(text,focus,inputs,state,market_enabled)
+                   if market_lookup and action=="message" else None)
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=bool(business) or state.get("analysis_requested",False) or action in ("capture","contract","observation","remove_observation","refresh_evidence")
+    force=bool(business or market_plan) or state.get("analysis_requested",False) or action in ("capture","contract","observation","remove_observation","refresh_evidence")
+    style=dialogue_report.follow_up_style(text,focus)
+    force=force or style in ("brief","experiment","explain","fee_limit")
     report=None
     if exact:
         report=store.report(inputs,extra)
@@ -305,16 +313,18 @@ def _turn(sid, text, action, extra):
     specific=""
     if not block and not need_focus:
         specific=shop_questions.direct(inputs, report if exact else None, facts,focus)
+    if market_plan and (focus=="market" or market_chat.PRICE.search(facts) and specific.startswith("打开")):
+        specific=""
     if focus=="adjust" and specific and ("请分别报" in specific or specific.startswith("先确认")):
         specific="当前试穿与成交数据口径不一致，暂缓给出调价结论。"
     if focus in ("rent","adjust") and need_focus and not force:
         state["waiting_focus"]=focus
     else:
         state.pop("waiting_focus",None)
-    reply=dialogue_report.summary(report) if report else ""
+    reply=dialogue_report.summary(report,inputs,style) if report else ""
     if specific:
         reply=specific+("\n"+reply if inputs.get("usd_prices") and specific.startswith("按你给的结算汇率") else "")
-    elif focus=="method" and re.search(r"怎么|如何|哪些|方法|步骤|技巧",facts) and not (choices or analyze):
+    elif focus=="method" and style=="price" and re.search(r"怎么|如何|哪些|方法|步骤|技巧",facts) and not (choices or analyze):
         # The model classifies the topic. Only the state manager may phrase a question.
         if re.search(r"竞品|同款|比价|市场",facts):
             reply="选同款号或同规格的商品，记录标价、券后价和查询日期，再比较本店成本能否支撑这个价位。"
@@ -324,6 +334,11 @@ def _turn(sid, text, action, extra):
             reply="先逐档比较售价扣进货、包装运费和平台费后的单件贡献，再按经营目标缩小候选范围。"
     if force and report and report["assumptions"] and not notices:
         reply+="\n已采用的假设："+"；".join(report["assumptions"])+"。"
+    if report and force and report.get("sensitivity") and not specific and choices and all(
+            k in ("other_variable_cost","fee_rate_pct") and value[:2]==("unknown","unknown")
+            for k,value in choices.items()):
+        # The answer already explains the precise unconfirmed fees; keep their status on the report.
+        notices=[]
     if notices:
         if report and report["kind"]=="conditional" and not force and not specific:
             reply=report["recommendation"]["basis"]
@@ -366,12 +381,29 @@ def _turn(sid, text, action, extra):
         reply = response["text"]
         if not actual_model:
             status = "本轮由本机核算 · 店主提供的销量与付款信息"
+    market_result = None
+    if market_plan:
+        market_result = market_chat.answer(market_plan, market_lookup, inputs)
+        if market_plan["query"]:
+            old_market = state.get("market_context") or {}
+            previous = (old_market.get("result",{}).get("items",[]) if old_market.get("query")==market_plan["query"] else [])
+            kept = [item for item in previous if item["kind"] not in market_plan["kinds"]]
+            state["market_context"] = {**market_plan, "result": {**market_result,"items":kept+market_result["items"]}}
+            state.pop("market_waiting", None)
+        else:
+            state["market_waiting"] = {"kinds": market_plan["kinds"]}
+        reply = ((reply + "\n") if market_plan["deciding"] and report and inputs.get("candidate_prices") else "") + market_result["text"]
+    if report and state.get("market_context"):
+        report["market_lookup"] = state["market_context"]["result"]
     if label:
         history.append({"role":"user","text":label,"at":_now()})
     if text:
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
+    if market_result:
+        history[-1]["market"] = {"items":market_result["items"],"needs_key":market_result.get("needs_key",False),
+                                 "query":market_plan["query"],"kinds":market_plan["kinds"]}
     state.update(product=product, pending=[state["active_field"]] if state["active_field"] else [], last_report=report,
                  status="analysis_ready" if report else "intake")
     save_session(sid, state)
@@ -379,7 +411,7 @@ def _turn(sid, text, action, extra):
             "report":report,"mode":mode,"model_status":status}
 
 
-def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None) -> dict:
+def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None, *, market_lookup=None, market_enabled=False) -> dict:
     if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","observation","remove_observation"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
@@ -390,4 +422,4 @@ def handle_message(session_id: str | None, message: str, action: str="message", 
         raise ValueError("附加参数必须是对象")
     sid = str(uuid.uuid4()) if not session_id or action=="reset" else session_id
     with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
-        return _turn(sid, message.strip(), action, extra or {})
+        return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled)
