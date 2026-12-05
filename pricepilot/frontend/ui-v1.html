@@ -213,6 +213,8 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="field-heading"><h2>导入团队商品</h2><button type="button" class="btn ghost" data-close="team-panel">关闭</button></div>
 <label>选择李书赫服装导出或 V0.3 商品文件<input type="file" id="team-file" accept=".json,application/json"></label>
 <label id="team-select-wrap" hidden>选用哪条采购记录？<select id="team-select"></select></label>
+<label id="team-cost-wrap" hidden>整件总额和单据明细有差额，这次按哪一个算？
+<select id="team-cost"><option value="">请选择成本口径</option><option value="stated">按整件总额</option><option value="itemized">按明细合计</option><option value="defer">暂时跳过，两种都看</option></select></label>
 <p id="team-hint" role="status"></p><pre id="team-preview"></pre>
 <button type="button" id="team-accept" class="btn" disabled>我已核对，带入定价</button></dialog>
 <dialog id="intake-panel" class="key-panel field-panel">
@@ -516,10 +518,38 @@ function render(data) {
     if(shop.reference!=null)entry($('evidence-result'),'scenario-title','同款普通含运参考 ¥'+shop.reference);
     if(shop.verified)entry($('evidence-result'),'tiny',shop.verified+' 笔收款已对平，合计 ¥'+shop.receipts.toFixed(2));
   }
+  const basis=imported?.cost_basis;
+  if(basis){
+    const text=basis.choice==='defer'?'成本待核 · 总额 '+basis.stated+' 元，明细 '+basis.itemized+' 元':
+      '本次核算成本：'+basis[basis.choice]+' 元/件（'+(basis.choice==='stated'?'整件总额':'明细合计')+'，抽成前）';
+    entry($('profile'),'scenario-title',text);
+    entry(productBox,'scenario-title',text);
+    if(basis.conflict){
+      for(const [choice,label] of [['stated','按整件总额算'],['itemized','按明细合计算']]){
+        if(choice===basis.choice)continue;
+        const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=label;$('profile').append(b);
+        b.onclick=()=>{if(!busy)call(label);};
+      }
+    }
+    if(basis.choice!=='defer'){
+      const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent='导出团队核算文件';
+      b.onclick=async()=>{
+        b.disabled=true;
+        try{
+          const res=await fetch('/api/team/export',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid})});
+          const data=await res.json();if(!res.ok)throw Error(data.error||'导出失败');
+          const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}));
+          const a=document.createElement('a');a.href=url;a.download='PricePilot-团队核算.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        }catch(e){$('status').textContent=e.message;}finally{b.disabled=false;}
+      };
+      $('profile').append(b);
+    }
+  }
   const unknown=(p.unknown_fields||[]).map(k=>fieldNames[k]||k);
   $('product-quality').textContent = '当前商品已确认 '+fields.length+' 项'+(unknown.length?'。明确未知：'+unknown.join('、'):'。');
   $('kpi-products').textContent=p.name?'1':'—';
   $('kpi-cost').textContent=p.unit_cost!=null && p.other_variable_cost!=null ? '¥'+(p.unit_cost+p.other_variable_cost).toFixed(2):'—';
+  if(basis)$('kpi-cost').textContent=basis.choice==='defer'?'待核对':'¥'+basis[basis.choice].toFixed(2);
   const r=data.report, box=$('report');
   box.replaceChildren();
   $('model-state').textContent=data.model_status;
@@ -528,7 +558,9 @@ function render(data) {
   $('kpi-price').textContent='—';
   $('kpi-risk').textContent='待评估';
   if(!r){box.textContent='先试算或录入商品，这里会显示各档售价的依据。';return;}
+  if(basis && basis.choice!=='defer')entry(box,'tiny','本次采用'+(basis.choice==='stated'?'整件总额':'明细合计')+' '+basis[basis.choice].toFixed(2)+' 元/件，抽成另计。');
   marketEvidence(box,r.market_lookup);
+  if(r.quote_sources?.length)addCitations(box,r.quote_sources);
   for(const c of r.market_lookup?.citations || []){
     const row=entry(box,'scenario',c.text);addCitations(row,c.sources);
   }
@@ -545,7 +577,7 @@ function render(data) {
     }
     for(const assumption of r.assumptions||[])entry(parameters,'tiny','试算假设 · '+assumption);
   }
-  if(['poll','competition','receipts'].includes(r.business_answer?.type)){
+  if(['poll','competition','receipts','cost_basis'].includes(r.business_answer?.type)){
     $('kpi-price').textContent=r.business_answer.type==='receipts'?'待决策':'待试卖';
     if(r.parameters)box.append(parameters);
     return;
@@ -894,11 +926,12 @@ function showShop(which){
   if(checked && which==='sales')entry(summary,'scenario-title','核对通过 '+checked.verified+' 笔 · 实收 ¥'+checked.receipts.toFixed(2));
   for(const r of rows){
     const line=entry(box,'scenario','');
-    entry(line,'scenario-title',r.source+(r.date?' · '+r.date:''));
+    entry(line,'scenario-title',r.source+((r.observed_at||r.date)?' · '+(r.observed_at||r.date):''));
     if(which==='quotes'){
       entry(line,'tiny',(r.price!=null?'标价 ¥'+r.price:'公开标价未知')+(r.member==null?'':' · 会员价 ¥'+r.member)+(r.total==null?' · 单件含运价未知':' · 含运 ¥'+r.total));
       entry(line,'tiny',r.reason||'已核对的同款普通单买价');
       if(r.condition)entry(line,'tiny',r.condition);
+      if(r.excerpt)entry(line,'tiny',r.excerpt);
       if(r.url && /^https?:\/\//i.test(r.url)){const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看报价出处';line.append(link);}
     }else{
       entry(line,'tiny',r.reason||('实收 ¥'+r.net.toFixed(2)+(r.contribution==null?' · 变动成本待补':' · 留下 ¥'+r.contribution.toFixed(2))));
@@ -1018,6 +1051,7 @@ $('proof-panel').addEventListener('close',()=>{$('proof-image').removeAttribute(
 
 let teamPayload=null, teamRevision=0;
 function clearTeam(){
+  $('team-cost-wrap').hidden=true;$('team-cost').value='';
   teamRevision++;teamPayload=null;$('team-accept').disabled=true;$('team-file').value='';
   $('team-file').disabled=false;$('team-select').replaceChildren();$('team-select-wrap').hidden=true;
   $('team-hint').textContent='先预览，再把核对过的字段带入本次会话。';$('team-preview').textContent='';
@@ -1025,6 +1059,7 @@ function clearTeam(){
 $('open-team').onclick=()=>{clearTeam();$('team-panel').showModal();};
 $('team-panel').addEventListener('close',clearTeam);
 async function previewTeam(revision){
+  $('team-cost-wrap').hidden=true;$('team-cost').value='';
   $('team-accept').disabled=true;$('team-preview').textContent='';
   const index=Number($('team-select').value||0);
   const res=await fetch('/api/team/preview',{method:'POST',headers:localHeaders(),body:JSON.stringify({payload:teamPayload,index})});
@@ -1032,10 +1067,22 @@ async function previewTeam(revision){
   if(!res.ok)throw Error(data.error||'预览失败');
   $('team-hint').textContent=(data.trace.is_simulated?'模拟数据 · ':'')+data.trace.format;
   $('team-preview').textContent=[...Object.entries(data.fields).map(([k,v])=>(fieldNames[k]||k)+'：'+v),...data.notes].join('\n');
-  $('team-accept').disabled=false;
+  const basis=data.cost_basis, previous=lastData?.state?.field_evidence?.team_import;
+  if(basis?.conflict) {
+    const select=$('team-cost');
+    for(const [i,key,label] of [[1,'stated','整件总额'],[2,'itemized','明细合计']])select.options[i].textContent=label+' '+basis[key]+' 元/件';
+    const prior=previous?.cost_basis;
+    if(prior && data.trace.product_id && previous.product_id===data.trace.product_id &&
+        ['purchase','other','stated'].every(k=>prior[k]===basis[k]))select.value=prior.choice;
+    $('team-cost-wrap').hidden=false;
+    $('team-hint').textContent+=' · 成本相差 '+Math.abs(basis.itemized-basis.stated).toFixed(2)+' 元';
+  }
+  $('team-accept').disabled=!!basis?.conflict && !$('team-cost').value;
 }
+$('team-cost').onchange=()=>{$('team-accept').disabled=!$('team-cost').value;};
 $('team-file').onchange=async()=>{
   const file=$('team-file').files[0], revision=++teamRevision;
+  $('team-cost-wrap').hidden=true;$('team-cost').value='';
   $('team-accept').disabled=true;teamPayload=null;$('team-preview').textContent='';$('team-select').replaceChildren();$('team-select-wrap').hidden=true;
   if(!file)return;
   try{
@@ -1053,7 +1100,7 @@ $('team-select').onchange=()=>{const rev=++teamRevision;previewTeam(rev).catch(e
 $('team-accept').onclick=async()=>{
   if(!teamPayload||busy)return;
   $('team-accept').disabled=true;$('team-file').disabled=true;$('team-select').disabled=true;
-  try{if(await call('','contract',{confirmed:true,payload:teamPayload,index:Number($('team-select').value||0)}))$('team-panel').close();
+  try{if(await call('','contract',{confirmed:true,payload:teamPayload,cost_choice:$('team-cost').value||null,index:Number($('team-select').value||0)}))$('team-panel').close();
       else $('team-hint').textContent=$('status').textContent;
   }finally{$('team-file').disabled=false;$('team-select').disabled=false;if(teamPayload)$('team-accept').disabled=false;}
 };
