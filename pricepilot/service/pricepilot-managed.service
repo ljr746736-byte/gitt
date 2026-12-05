@@ -1,0 +1,19 @@
+[Unit]
+Description=PricePilot shared pricing service
+After=network.target
+[Service]
+DynamicUser=yes
+StateDirectory=pricepilot-managed
+WorkingDirectory=/opt/pricepilot-managed
+LoadCredential=OPENAI_API_KEY:/etc/pricepilot-managed/OPENAI_API_KEY
+LoadCredential=SMZDM_API_KEY:/etc/pricepilot-managed/SMZDM_API_KEY
+Environment=PRICEPILOT_QUOTA_DB=/var/lib/pricepilot-managed/quota.sqlite3
+ExecStart=/usr/bin/python3 /opt/pricepilot-managed/service/gateway.py
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target
