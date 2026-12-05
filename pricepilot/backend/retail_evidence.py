@@ -50,7 +50,7 @@ def quote(row, product_id=None, simulated=False):
             "member":float(member) if member is not None else None,
             "total":float(total) if total is not None else None, "reason":reason,
             "observed_at":short(row.get("observed_at") or row.get("reviewed_at"),32),
-            "match":short(match), "condition":short(row.get("conditions")), "url":short(row.get("url"),500)}
+            "excerpt":short(row.get("excerpt"),220), "match":short(match), "condition":short(row.get("conditions")), "url":short(row.get("url"),500)}
 
 
 def sale(row, product_id=None, simulated=False):
@@ -140,3 +140,22 @@ def add_manual(evidence, body):
         raise ValueError("本商品手工记录已达 500 条")
     items.append({**normalized, "entry_id":receipt_id})
     return "已保存可比报价" if kind=="quote" and not normalized["reason"] else "已记录待核报价" if kind=="quote" else "已保存销售记录"
+
+
+def quote_details(quotes, limit=4):
+    rows = []
+    for q in quotes[:limit]:
+        parts = [q["source"], q.get("observed_at") or "日期待核"]
+        if q["price"] is not None:
+            parts.append(f"标价 {q['price']:g} 元")
+        if q["member"] is not None:
+            parts.append(f"会员价 {q['member']:g} 元")
+        if q.get("condition"):
+            parts.append(q["condition"])
+        if q.get("total") is not None:
+            parts.append(f"普通标价加运费 {q['total']:g} 元")
+        parts.append(q["reason"] or "已核对同款普通含运价")
+        rows.append(" · ".join(parts))
+    if len(quotes) > limit:
+        rows.append(f"共 {len(quotes)} 条，商品报价中可查看全部。")
+    return "\n".join(rows)

@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import shop_competition, merchant_decisions, photo_proof, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
+from backend import shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -112,6 +112,10 @@ def load_session(session_id: str) -> dict:
 def save_session(session_id: str, state: dict):
     now=_now()
     with _connect() as c:
+        original = state.pop("_team_original", None)
+        if original is not None:
+            c.execute("CREATE TABLE IF NOT EXISTS team_originals(session_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+            c.execute("INSERT OR REPLACE INTO team_originals VALUES (?,?)", (session_id,json.dumps(original,ensure_ascii=False)))
         proof=state.pop("_pending_photo",None)
         if proof:
             photo_proof.save(c,session_id,proof)
@@ -255,6 +259,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         evidence = state.setdefault("field_evidence",{})
         if action=="contract":
             label=team_contract.confirm(product,evidence,extra)
+            state["_team_original"] = extra["payload"] if evidence["team_import"].get("cost_basis") else {}
         elif action=="competition":
             evidence["competition_assumptions"]=extra
             label="按这件商品的条件，比较两档售价的竞争情景"
@@ -282,6 +287,14 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             label="已移除这组记录"
     if market_lookup and active == "name" and (market_chat.REVIEW.search(text) or market_chat.PRICE.search(text)):
         pending = []
+    trace = evidence.get("team_import", {})
+    prior_basis = trace.get("cost_basis")
+    requested_cost = team_cost.message_choice(text,prior_basis) if action=="message" else None
+    if requested_cost:
+        # Keep a standalone total selection out of purchase-price parsing.
+        facts = re.sub(r"(?:按|用|选|采用|改用)(?:整件总额|整件成本|申报总额|总额|明细合计|分项合计|明细)\s*\d*(?:\.\d+)?(?:元)?(?:算)?", "", facts)
+        if not facts.strip(" ，,。"):
+            pending = []
     if facts:
         parsed = _extract(facts, {"product": {}})
         for k in ("name", "brand", "style_code", "unit_cost", "other_variable_cost", "quantity"):
@@ -338,6 +351,12 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     inputs=slots.effective(product,ledger)
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
+    basis = None
+    if prior_basis and evidence.get("team_import") is trace:
+        current = team_cost.inspect(prior_basis["stated"], product)
+        basis = team_cost.choose(current, prior_basis, requested_cost, allow_defer=True)
+        trace["cost_basis"] = basis
+        inputs = team_cost.effective(inputs,basis)
     inputs=field_evidence.candidates(inputs,evidence)
     if inputs.get("coupon") and inputs.get("reference_price") and not inputs.get("candidate_prices"):
         inputs={**inputs,"candidate_prices":[inputs["reference_price"]]}
@@ -345,6 +364,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
                    if market_lookup and action=="message" else None)
+    if market_plan and evidence.get("imported_retail",{}).get("quotes") and re.search(r"导入|已存|档案里",text) and not re.search(r"联网|再查|刷新|最新",text):
+        market_plan = None
     if merchant_question and market_plan and not re.search(r"查价|比价|搜|查一下|查同款|查.{0,12}(?:报价|评价)|网上|淘宝|京东",text):
         market_plan = None
     block=shop_questions.blocking_question(inputs)
@@ -353,6 +374,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     settlement = bool(inputs.get("coupon") and ("券" in text or re.search(r"承担|补给|出资|自己出", text)))
     unit_question = bool(inputs.get("candidate_prices") and inputs.get("unit_cost") is not None and
                          re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
+    if basis and (basis["choice"]=="defer" or requested_cost or re.search(r"抽成|费率|成本|重算|再算",text)):
+        force = True
     if (settlement or unit_question) and not block:
         force = True
     style=dialogue_report.follow_up_style(text,focus)
@@ -505,6 +528,11 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 report["business_answer"]=dict(type="receipts",title="已核对的门店记录",text=reply)
         elif action in ("contract","shop_record") or (action=="message" and re.search(r"同款|行情|报价|对账|实收|定价|怎么卖|卖多少",text)):
             reply += "\n" + retail_evidence.describe(retail)
+        if action=="message" and retail["quotes"] and re.search(r"报价|比价|同款|参考价|会员价",text):
+            details=retail_evidence.describe(retail)+"\n"+retail_evidence.quote_details(retail["quotes"])
+            reply=(reply+"\n" if business or market_plan else "")+details
+            if report:
+                report["quote_sources"]=[{"title":q["source"],"url":q["url"]} for q in retail["quotes"][:4] if q.get("url")]
     if action=="competition" or (action=="message" and re.search(r"竞争情景|竞争试算",text)):
         params=evidence.get("competition_assumptions")
         if params:
@@ -525,6 +553,18 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 report["recommendation"].update(price=None,basis="口头意愿仍需实付试卖验证。")
     if report and state.get("market_context"):
         report["market_lookup"] = state["market_context"]["result"]
+    if basis and report:
+        report["cost_basis"] = basis
+        note = team_cost.describe(basis,inputs,amounts=not block)
+        if basis["choice"]=="defer":
+            report["recommendation"].update(price=None,basis=note)
+            report["simulation"].update(price_floor=None,candidate_results=[])
+            report["sensitivity"]=[]
+            if action in ("contract","analyze","competition") or requested_cost or business or unit_question or re.search(r"定价|卖|贡献|多少钱|再算|成本|抽成|费率",text):
+                report["business_answer"]=dict(type="cost_basis",title="成本待核",text=note)
+                reply=note+("\n"+retail_evidence.quote_details(retail["quotes"]) if retail["quotes"] and re.search(r"报价|同款|比价",text) else "")
+        elif action=="contract" or requested_cost or (not business and not market_plan and not re.search(r"报价|问卷|行情",text) and re.search(r"费率|抽成|再算|重算",text)):
+            reply=note if not block and not business else note+"\n"+reply
     if label:
         history.append({"role":"user","text":label,"at":_now()})
     if text:

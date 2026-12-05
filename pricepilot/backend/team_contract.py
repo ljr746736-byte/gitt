@@ -1,7 +1,7 @@
 """Translate a single garment and its chosen cost record into confirmed store inputs."""
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from backend import dialogue_state, field_evidence, retail_evidence
+from backend import dialogue_state, field_evidence, retail_evidence, team_cost
 
 
 def amount(value, label):
@@ -32,7 +32,7 @@ def preview(payload, index=0):
     product_id = product.get("product_id") or product.get("id")
     if product_id and row.get("product_id") and product_id != row["product_id"]:
         raise ValueError("采购记录和商品编号不一致")
-    native = not rows and product.get("purchase_per_piece_yuan") is not None
+    native = not rows and any(product.get(k) is not None for k in ("purchase_per_piece_yuan","stated_unit_variable_cost_yuan"))
     currency = row.get("currency", payload.get("currency", "CNY" if native else None))
     notes = []
     purchase_quantity = None
@@ -65,15 +65,26 @@ def preview(payload, index=0):
                 fields["other_variable_cost"] = total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
             else:
                 notes.append("每件附加成本保留未知；需补齐总运费、包装及其他费用，分摊运费还需件数。")
+    stock=product.get("current_inventory",product.get("inventory_units"))
+    if stock is not None:
+        stock=field_evidence.number(stock,"盘点库存",integer=True)
+        if stock:
+            fields["quantity"]=stock
+        else:
+            notes.append("盘点库存为 0 件，暂时没有现货可售。")
     for name in ("ProductAttribute", "TrialPlan"):
         if payload.get(name):
             notes.append(name + " 未计入此次商品成本导入。")
     fields = {k:float(v) if isinstance(v, Decimal) else v for k,v in fields.items()}
+    basis = team_cost.inspect(product.get("stated_unit_variable_cost_yuan"), fields) if native else None
+    trial = (payload.get("TrialPlan") or {}).get("custom") if isinstance(payload.get("TrialPlan"),dict) else None
+    if native and isinstance(trial,dict) and trial.get("price_yuan") is not None:
+        fields["candidate_prices"] = [field_evidence.number(trial["price_yuan"], "试卖价",minimum=.01)]
     field_evidence.capture({}, {}, {"source":"manual","fields":fields})
     flags = [x.get("is_simulated", False) for x in (payload, product, row)]
     if any(type(x) is not bool for x in flags):
         raise ValueError("is_simulated 必须是 true 或 false")
-    trace = {"product_id":product_id,"purchase_quantity":purchase_quantity,"cost_record_id":row.get("cost_record_id"),
+    trace = {"product_id":product_id,"on_hand":stock,"purchase_quantity":purchase_quantity,"cost_record_id":row.get("cost_record_id"),
              "source_ref":row.get("source_ref"),"currency":currency,"quantity_unit":row.get("quantity_unit", "件" if native else None),
              "original_status":row.get("verification_status"),"original_date":row.get("purchase_date"),
              "is_simulated":any(flags) or product.get("data_source")=="simulated",
@@ -82,7 +93,7 @@ def preview(payload, index=0):
     summary = retail_evidence.describe(retail_evidence.summarize({"imported_retail":retail}))
     if summary:
         notes.append(summary)
-    return {"fields":fields,"records":len(rows),"trace":trace,"notes":notes,"retail":retail}
+    return {"cost_basis":basis,"fields":fields,"records":len(rows),"trace":trace,"notes":notes,"retail":retail}
 
 
 def migrate_purchase_quantity(state):
@@ -112,6 +123,9 @@ def confirm(product, evidence, extra):
     if previous and (previous["is_simulated"] != trace["is_simulated"] or
                      (previous.get("product_id") and trace["product_id"] and previous["product_id"] != trace["product_id"])):
         raise ValueError("请为另一商品或不同数据模式新建会话")
+    basis = team_cost.choose(draft["cost_basis"],previous.get("cost_basis"),extra.get("cost_choice"))
+    if basis:
+        trace["cost_basis"] = basis
     for key in previous.get("fields", []):
         if key not in draft["fields"] and product.get("_sources", {}).get(key) == "confirmed_team":
             dialogue_state.forget(product, key)
