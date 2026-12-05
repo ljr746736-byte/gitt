@@ -114,6 +114,19 @@ def save_session(session_id: str, state: dict):
         c.execute("INSERT INTO sessions VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at",
                   (session_id,json.dumps(state,ensure_ascii=False),now,now))
 
+def set_market_reference(sid, reference):
+    if not isinstance(sid, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", sid):
+        raise ValueError("请先打开一次定价会话")
+    with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
+        state = load_session(sid)
+        if reference is None:
+            state.pop("market_reference", None)
+        else:
+            state["market_reference"] = reference
+        save_session(sid, state)
+        return _turn(sid, "", "resume", {})
+
+
 def _grounded(change, text):
     field = change.get("field")
     quote, value = change.get("quote"), change.get("value")
@@ -176,6 +189,11 @@ def _turn(sid, text, action, extra):
             except gpt.ProviderError as exc:
                 status = f"本轮使用本地规则 · {exc}"
 
+    reference = state.get("market_reference")
+    old_product = state.get("product", {})
+    if reference and any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand")):
+        reference = None
+        state.pop("market_reference", None)
     missing = store.missing(product)
     report = None if missing else store.report(product, extra)
     questions = [store.QUESTIONS[k] for k in missing]
@@ -197,6 +215,15 @@ def _turn(sid, text, action, extra):
             mode, status = "gpt", "本轮由 " + model + " 回复 · 定价由本地引擎计算"
         except gpt.ProviderError as exc:
             status = f"本轮使用本地计算结果 · {exc}"
+    if report and reference:
+        reference_price = reference["price"]
+        chosen = report["recommendation"]["price"]
+        difference = round(chosen - reference_price, 2) if chosen is not None else None
+        comparison = f"本会话选用的{reference['price_type']}为 {reference_price:g} 元"
+        if difference is not None:
+            comparison += ("，与建议价相同" if difference == 0 else
+                           f"，建议试卖价比它{'高' if difference > 0 else '低'} {abs(difference):g} 元")
+        reply += "\n" + comparison + "。请核对规格和优惠条件。"
     if text:
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,

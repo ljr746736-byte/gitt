@@ -1,6 +1,8 @@
 """Private loopback service shared by the Windows and Android application windows."""
 import hmac
 import json
+import os
+import time
 import re
 import secrets
 import sqlite3
@@ -10,7 +12,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from backend import agent_orchestrator as agent
-from backend import gpt_dialogue
+from backend import gpt_dialogue, haina
+from backend.price_history import PriceHistory
 
 MODEL = "gpt-4o-mini"
 _active = None
@@ -23,6 +26,10 @@ class Device:
         self.directory.mkdir(parents=True, exist_ok=True)
         agent.DB_PATH = self.directory / "agent_sessions.sqlite3"
         self.database = agent.DB_PATH
+        self.price_history = PriceHistory(self.database)
+        self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
+        self.market_lock = threading.Lock()
+        self.last_lookup = 0.0
         self.lock = threading.Lock()
         self.key = ""
         self.model = MODEL
@@ -36,8 +43,51 @@ class Device:
     def settings(self):
         return self.key, self.model, "https://api.openai.com/v1"
 
+    def market_request(self, path, payload):
+        if path == "/api/market/status":
+            return {"configured": bool(self.market_key)}
+        if path == "/api/market/key":
+            key = payload.get("key")
+            if not isinstance(key, str) or len(key) > 1024 or (key and not re.fullmatch(r"[!-~]+", key)):
+                raise ValueError("海纳密钥不能含有空格或换行")
+            with self.market_lock:
+                self.market_key = key
+            return {"configured": bool(key)}
+        query = payload.get("query", "")
+        if not isinstance(query, str) or len(query) > 160:
+            raise ValueError("请输入 160 字以内的商品名称或款号")
+        query = query.strip()
+        if path == "/api/market/history":
+            return {"snapshots": self.price_history.recent(haina.PROVIDER, query or None)}
+        if path != "/api/market/search":
+            raise KeyError(path)
+        if not query:
+            raise ValueError("请先输入商品名称或款号")
+        kind = payload.get("kind", "product")
+        if not isinstance(kind, str) or kind not in haina.PATHS:
+            raise ValueError("请选择有效的海纳接口")
+        with self.market_lock:
+            now = time.monotonic()
+            if now - self.last_lookup < 0.21:
+                raise ValueError("查询过于频繁，请稍后再试")
+            self.last_lookup = now
+            key = self.market_key
+        offers = haina.lookup(key, query, kind)
+        return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
+
     def handle(self, path, payload):
+        if path.startswith("/api/market/") and path != "/api/market/reference":
+            return self.market_request(path, payload)
         with self.lock:
+            if path == "/api/market/reference":
+                sid = payload.get("session_id")
+                ref = None
+                if payload.get("clear") is not True:
+                    snapshot_id, index = payload.get("snapshot_id"), payload.get("index")
+                    if type(snapshot_id) is not int or type(index) is not int:
+                        raise ValueError("请选择知识库中已有的报价")
+                    ref = self.price_history.reference(snapshot_id, index)
+                return agent.set_market_reference(sid, ref)
             if path == "/api/model":
                 key, model = payload.get("key"), payload.get("model", MODEL)
                 if not isinstance(key,str) or len(key)>1024 or not key.isascii() and key:
@@ -105,6 +155,8 @@ class LocalHandler(BaseHTTPRequestHandler):
             if not isinstance(payload,dict):
                 raise ValueError("请求格式无效")
             self.reply(200,self.server.device.handle(urlsplit(self.path).path,payload))
+        except haina.HainaError as exc:
+            self.reply(502,{"error":str(exc)})
         except KeyError:
             self.reply(404,{"error":"未知功能"})
         except (TypeError,ValueError) as exc:
@@ -137,5 +189,6 @@ def stop():
             _active.server_close()
             with _active.device.lock:
                 _active.device.key=""
+                _active.device.market_key=""
                 gpt_dialogue.settings=_active.device.original_settings
             _active=None
