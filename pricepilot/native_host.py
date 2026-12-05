@@ -13,7 +13,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from backend import agent_orchestrator as agent
-from backend import gpt_dialogue, haina
+from backend import gpt_dialogue, haina, research_activity as activity
+from backend.market_knowledge import Knowledge
 from backend import capture_scan, team_contract, decisions
 from backend.app_trials import AppTrials
 from backend.price_history import PriceHistory
@@ -31,6 +32,7 @@ class Device:
         agent.DB_PATH = self.directory / "agent_sessions.sqlite3"
         self.database = agent.DB_PATH
         self.price_history = PriceHistory(self.database)
+        self.knowledge = Knowledge(self.database)
         self.app_trials = AppTrials(self.database)
         self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
         self.market_lock = threading.Lock()
@@ -79,15 +81,19 @@ class Device:
             self.last_lookup[kind] = now
             key = self.market_key
         offers = haina.lookup(key, query, kind)
-        return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
+        snapshot=self.price_history.save(haina.PROVIDER, query, offers, kind)
+        self.knowledge.remember_snapshot(snapshot)
+        return {"snapshot":snapshot}
 
     def chat_lookup(self, query, kind, refresh):
         old = next(iter(self.price_history.recent(haina.PROVIDER, query, limit=1, kinds=(kind,))), None)
         if old and not refresh:
             age = datetime.now(timezone.utc) - datetime.fromisoformat(old["checked_at"])
             if 0 <= age.total_seconds() < 900:
+                activity.emit("采用海纳的近期查询记录",query+" · "+kind)
                 return {"snapshot": old, "cached": True}
         if not self.market_key:
+            activity.emit("海纳密钥未连接",{"product":"商品报价","review":"商品评价","basic":"商品基础资料","deal":"优惠信息"}[kind])
             return {"error": "请连接海纳密钥。", "missing_key": True, "snapshot": old, "cached": True}
         try:
             with self.market_lock:
@@ -96,12 +102,20 @@ class Device:
                     raise ValueError("请求较密，请稍后再查。")
                 self.last_lookup[kind] = now
                 key = self.market_key
+            label={"product":"商品报价","basic":"商品资料","review":"商品评价","deal":"券后优惠"}[kind]
+            activity.emit("正在查询海纳"+label,query+" · gw-openapi.zhidemai.com")
             offers = haina.lookup(key, query, kind, timeout=7)
+            activity.emit("海纳返回"+label,f"{len(offers)} 条，正在核对与商品的匹配程度。")
             return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
         except (haina.HainaError, ValueError) as exc:
+            activity.emit("海纳查询未完成",str(exc))
             return {"error": str(exc), "snapshot": old, "cached": True}
 
     def handle(self, path, payload):
+        if path == "/api/knowledge/search":
+            query=payload.get("query","")
+            if not isinstance(query,str) or len(query)>160: raise ValueError("请输入商品名或款号")
+            return {"entries":self.knowledge.find(query)}
         if path == "/api/team/preview":
             return team_contract.preview(payload.get("payload"), payload.get("index", 0))
         if path == "/api/app-trials/record":
@@ -155,7 +169,7 @@ class Device:
                 with sqlite3.connect(self.database) as db:
                     row=db.execute("SELECT session_id FROM last_opened WHERE slot=1").fetchone()
                 sid=row[0] if row else None
-            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"), market_lookup=self.chat_lookup, market_enabled=bool(self.market_key))
+            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"), market_lookup=self.chat_lookup, market_enabled=bool(self.market_key),knowledge=self.knowledge)
             result["report_id"]=decisions.report_id(result.get("report"))
             result["decision"]=decisions.public(decisions.latest(result["state"],result["report_id"]))
             result["state"].pop("decisions",None)
@@ -195,6 +209,26 @@ class LocalHandler(BaseHTTPRequestHandler):
         policy = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         self.reply(200,page,"text/html; charset=utf-8",policy)
 
+    def stream_message(self,path,payload):
+        self.send_response(200)
+        self.send_header("Content-Type","application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.end_headers()
+        def send(value):
+            try:
+                self.wfile.write((json.dumps(value,ensure_ascii=False)+"\n").encode())
+                self.wfile.flush()
+            except (BrokenPipeError,ConnectionResetError):
+                pass
+        with activity.observe(send):
+            try:
+                result=self.server.device.handle(path,payload)
+                send({"type":"result","data":result})
+            except (ValueError,haina.HainaError,gpt_dialogue.ProviderError) as exc:
+                send({"type":"error","error":str(exc)})
+            except Exception:
+                send({"type":"error","error":"本轮处理未完成，可以重试。"})
     def do_POST(self):
         origin=self.headers.get("Origin")
         token=self.headers.get("Authorization","")
@@ -208,7 +242,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             payload=json.loads(self.rfile.read(size))
             if not isinstance(payload,dict):
                 raise ValueError("请求格式无效")
-            self.reply(200,self.server.device.handle(urlsplit(self.path).path,payload))
+            path=urlsplit(self.path).path
+            if path=="/api/agent/message" and payload.get("action","message")=="message" and self.headers.get("Accept")=="application/x-ndjson":
+                return self.stream_message(path,payload)
+            self.reply(200,self.server.device.handle(path,payload))
         except (haina.HainaError, gpt_dialogue.ProviderError) as exc:
             self.reply(502,{"error":str(exc)})
         except KeyError:

@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import field_evidence, team_contract, sales_questions, market_chat, site_research
+from backend import field_evidence, team_contract, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -157,7 +157,7 @@ def _grounded(change, text):
         return False
 
 
-def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
+def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, knowledge=None):
     state = load_session(sid)
     migrating = "field_states" not in state
     ledger = slots.initialize(state)
@@ -190,7 +190,27 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
         return {"session_id": sid, "state": state, "ready": bool(report), "report": report,
                 "reply": "", "mode": "idle", "model_status": initial}
 
+    saved_only=bool(knowledge and action=="message" and re.search(r"知识库|上次查(?:过|到|的)|以前查(?:过|到|的)|之前查(?:过|到|的)",text)
+                    and not re.search(r"再查|重新|也查|现在|今天|最新",text))
     product = deepcopy(state.get("product", {}))
+    if saved_only:
+        query=(_extract(text,{"product":{}}).get("name") or product.get("name") or "")
+        quoted=re.search(r"[「“\"]([^」”\"\n]{1,70})[」”\"]",text)
+        if quoted: query=quoted[1]
+        found=knowledge.find(query)[:6] if query else []
+        activity.emit("读取本机商品知识库",f"{query} · {len(found)} 条")
+        lines=[]
+        for row in found:
+            line=row["checked"][:10]+" · "+row["description"]+"（"+row["source"]+"）"
+            lines.append({"text":line,"sources":[{"title":"原始来源","url":row["url"]}] if row["url"] else []})
+        reply="以前查到的资料（按当时的查询时间）\n"+"\n".join(r["text"] for r in lines) if lines else ("知识库里还没有这件商品的记录。" if query else "想查知识库里的哪件商品？可以把商品名放在「」里。")
+        state.setdefault("history",[]).extend([{"role":"user","text":text,"at":_now()},
+             {"role":"assistant","text":reply,"at":_now(),"mode":"rules","market":{"items":[],"citations":lines},
+              "activity":list(activity.current().events) if activity.current() else []}])
+        save_session(sid,state)
+        report=state.get("last_report")
+        return {"session_id":sid,"reply":reply,"state":state,"report":report,"ready":bool(report),
+                "mode":"rules","model_status":"本轮读取本机知识库"}
     history = state.setdefault("history", [])
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
@@ -239,6 +259,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
         store.local_changes(facts, product, pending)
         if key and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
             try:
+                activity.emit("GPT 正在理解店主的问题","识别商品、经营数据和需要核对的外部资料。")
                 changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text, research_out=research)
                 for change in changes:
                     if _grounded(change, facts) and change["field"] not in choices:
@@ -280,6 +301,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
     inputs=field_evidence.candidates(inputs,evidence)
+    if action=="message" and inputs.get("unit_cost") is not None and inputs.get("candidate_prices"):
+        activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
                    if market_lookup and action=="message" else None)
     block=shop_questions.blocking_question(inputs)
@@ -385,11 +408,18 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
             status = "本轮由本机核算 · 店主提供的销量与付款信息"
     market_result = None
     if market_plan:
+        if market_plan["query"]:
+            activity.emit("本轮查询",market_plan["query"]+" · "+"、".join(site_research.FACETS[k] for k in market_plan["kinds"]))
         web_available=bool(actual_model and research)
         market_result = market_chat.answer(market_plan, market_lookup, inputs, public_fallback=web_available)
+        for item in market_result["items"]:
+            activity.emit("采用的海纳参考资料",item["title"]+" · "+item["detail"],item.get("url",""))
         if web_available and market_plan["query"]:
             site_research.enrich(market_result,market_plan,text,reply if report else "",credentials)
         if market_plan["query"]:
+            if knowledge:
+                n=knowledge.save(market_plan["query"],market_result)
+                if n: activity.emit("已记入商品知识库",f"{n} 条来源记录，可按商品查询。")
             old_market = state.get("market_context") or {}
             previous = (old_market.get("result",{}).get("items",[]) if old_market.get("query")==market_plan["query"] else [])
             kept = [item for item in previous if item["kind"] not in market_plan["kinds"]]
@@ -406,9 +436,11 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
+    if activity.current() and activity.current().events:
+        history[-1]["activity"]=list(activity.current().events)
     if market_result:
         history[-1]["market"] = {"items":market_result["items"],"needs_key":market_result.get("needs_key",False),
-                                 "query":market_plan["query"],"kinds":market_plan["kinds"],
+                                 "query":market_plan["query"],"kinds":market_plan["kinds"],"optional_key":market_result.get("optional_key",False),
                                  "citations":market_result.get("citations",[])}
     state.update(product=product, pending=[state["active_field"]] if state["active_field"] else [], last_report=report,
                  status="analysis_ready" if report else "intake")
@@ -417,7 +449,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False):
             "report":report,"mode":mode,"model_status":status}
 
 
-def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None, *, market_lookup=None, market_enabled=False) -> dict:
+def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None, *, market_lookup=None, market_enabled=False, knowledge=None) -> dict:
     if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","observation","remove_observation"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
@@ -428,4 +460,4 @@ def handle_message(session_id: str | None, message: str, action: str="message", 
         raise ValueError("附加参数必须是对象")
     sid = str(uuid.uuid4()) if not session_id or action=="reset" else session_id
     with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
-        return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled)
+        return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled, knowledge)

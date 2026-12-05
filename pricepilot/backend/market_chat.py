@@ -1,5 +1,6 @@
 """Use marketplace evidence during the merchant's conversation."""
 import re
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor
 
 REVIEW = re.compile(r"评价|评论|口碑|好评|差评|买家.{0,5}(?:说|反馈|觉得)|顾客都怎么说|(?:大家|买过的人|用户|买家).{0,4}(?:怎么说|吐槽|反馈)|有哪些槽点")
@@ -83,7 +84,7 @@ def answer(plan, fetch, product, *, public_fallback=False):
         return {"text":"你想查哪件商品？发品名或款号就行，我会在这里把结果列出来。","items":[]}
     kinds = plan["kinds"]
     with ThreadPoolExecutor(max_workers=max(1,len(kinds))) as pool:
-        futures = {k:pool.submit(fetch,query,k,plan["refresh"]) for k in kinds if k!="web"}
+        futures = {k:pool.submit(copy_context().run,fetch,query,k,plan["refresh"]) for k in kinds if k!="web"}
         results = {k:f.result() for k,f in futures.items()}
     paragraphs, cards = [], []
     needs_key = False
@@ -143,5 +144,5 @@ def answer(plan, fetch, product, *, public_fallback=False):
                           "conditions":r.get("conditions","")})
     if needs_key and not public_fallback:
         paragraphs.append("海纳密钥尚未连接。可以在这条消息下连接，再继续查。")
-    return {"text":"\n".join(paragraphs), "items":cards, "needs_key":needs_key and not public_fallback,
+    return {"text":"\n".join(paragraphs), "items":cards, "needs_key":needs_key and not public_fallback,"optional_key":needs_key and public_fallback,
             "missing":[k for k in kinds if not any(row["kind"]==k for row in cards)]}

@@ -1,6 +1,7 @@
 """OpenAI Responses adapter for the pricing conversation."""
 import json
 import os
+from backend import research_activity as activity
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.parse import urlsplit
@@ -108,7 +109,36 @@ def request_tool(product, history, text, credentials=None, *, research_out=None)
         raise ProviderError("模型未按约定返回定价工具结果。") from None
 
 
+def read_stream(response):
+    data_lines=[]
+    for raw in response:
+        line=raw.decode("utf-8").rstrip("\r\n")
+        if line.startswith("data:"):
+            data_lines.append(line[5:].lstrip())
+        elif not line and data_lines:
+            payload="\n".join(data_lines);data_lines=[]
+            if payload=="[DONE]": break
+            event=json.loads(payload)
+            kind=event.get("type")
+            if kind=="response.completed" and isinstance(event.get("response"),dict):
+                return event["response"]
+            if kind in ("response.failed","response.incomplete","error"):
+                raise ProviderError("模型本次未完成响应。")
+            if kind=="response.reasoning_summary_text.delta" and isinstance(event.get("delta"),str):
+                section=f"summary-{event.get('item_id','')}-{event.get('summary_index',0)}"
+                activity.emit("模型公开摘要",event["delta"],section=section)
+            if kind=="response.web_search_call.searching":
+                activity.emit("网页搜索工具已开始检索")
+    raise ProviderError("模型数据流提前结束。")
+
 def submit(body, credentials, *, timeout):
+    if activity.current():
+        body={**body,"stream":True}
+        if credentials[1].startswith(("gpt-6","gpt-5","o3","o4")):
+            body["reasoning"]={**body.get("reasoning",{}),"summary":"auto"}
+    return _post(body,credentials,timeout)
+
+def _post(body, credentials, timeout):
     key, _, base = credentials
     parts = urlsplit(base)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
@@ -117,11 +147,23 @@ def submit(body, credentials, *, timeout):
                       headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
         with urlopen(request,timeout=timeout) as response:
+            content_type=response.headers.get("Content-Type","") if getattr(response,"headers",None) else ""
+            if "text/event-stream" in content_type:
+                return read_stream(response)
             data = json.load(response)
             if not isinstance(data,dict):
                 raise ValueError
             return data
     except HTTPError as exc:
+        summary_unavailable=False
+        if exc.code in (400,403) and "summary" in body.get("reasoning",{}):
+            error_detail=exc.read(8192).lower()
+            summary_unavailable=b"summary" in error_detail or b"summaries" in error_detail
+        if summary_unavailable:
+            updated={**body,"reasoning":dict(body["reasoning"])}
+            updated["reasoning"].pop("summary")
+            if not updated["reasoning"]: updated.pop("reasoning")
+            return _post(updated,credentials,timeout)
         reason = {400:"请核对模型是否支持 Responses 和函数调用",401:"Key 无效",403:"账号没有访问权限",
                   404:"请检查模型名与项目权限",429:"额度或调用频率受限"}.get(exc.code,"服务未完成请求")
         raise ProviderError(f"模型接口 HTTP {exc.code}，{reason}。") from None

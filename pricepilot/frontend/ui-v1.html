@@ -68,6 +68,11 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 .report-card{grid-column:1/-1}.quick-sheet{margin:8px 0}.quick-link:hover,.sample-tag:focus-visible{text-decoration:underline}
 @media(max-width:700px){.app{display:block}.topbar{min-height:48px}.content{padding:14px 14px 85px}.store-intro{gap:14px;padding:12px 0 20px}.store-intro h1{font-size:clamp(31px,8vw,41px)}.store-intro p{font-size:14px;max-width:15em}.sample-tag{flex-basis:114px;padding:10px}.tag-prices{font-size:20px}.tag-name small{font-size:10px}.sample-tag:before{right:6px;top:6px;width:4px;height:4px}.topbar .crumb{font-size:12px}#send{min-width:66px;padding:8px}.composer,.chat{padding:13px}.chat{height:clamp(155px,36dvh,340px)}.bubble{max-width:96%}.compose-tools{gap:5px}.compose-tools button{padding:7px 9px}#other-tools>summary{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.sample-tag{transition:none}}
+</style><style>
+.research{margin:8px 0 12px;padding:9px 13px;border-left:3px solid #53866d;background:#f5f8f5;max-width:60em}
+.research summary{cursor:pointer;font-weight:650;color:#234c3a}
+.research ol{margin:8px 0;padding-left:23px}.research li{margin:6px 0;line-height:1.55;overflow-wrap:anywhere}
+.research li small{display:block;color:#43594b;white-space:pre-line}.research a{margin-left:5px}
 </style></head><body><div class="app">
 <aside class="sidebar">
 <div class="brand"><div class="brandmark">价</div><span>定价AI</span></div>
@@ -143,6 +148,9 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <select id="market-kind" aria-label="查询接口"><option value="product">商品检索 · 查报价</option><option value="deal">好价检索 · 查优惠</option><option value="basic">商品基础信息 · 查型号</option></select>
 <button id="market-search" class="btn">联网查询</button></div></form>
 <div class="actions"><button id="market-history" class="btn ghost">查本机历史</button><span id="haina-state" class="tiny"></span></div></div>
+<details class="card" id="knowledge-panel"><summary>商品知识库</summary>
+<form id="knowledge-form"><label>查已保存的资料<input id="knowledge-query" placeholder="商品名、款号或面料"></label>
+<button class="btn secondary">查询记录</button></form><div id="knowledge-result" aria-live="polite"></div></details>
 <div id="market-notice" class="sub" role="status" style="margin:16px 0"></div><div id="market-snapshots"></div>
 </section>
 
@@ -318,6 +326,19 @@ async function readMarket(live) {
 }
 function loadMarketHistory(){refreshMarketKey();readMarket(false);}
 $('market-history-form').onsubmit=e=>{e.preventDefault();readMarket(true);};
+$('knowledge-form').onsubmit=async e=>{
+  e.preventDefault();const box=$('knowledge-result');box.textContent='正在读取…';
+  try{
+    const res=await fetch('/api/knowledge/search',{method:'POST',headers:localHeaders(),body:JSON.stringify({query:$('knowledge-query').value.trim()})});
+    const data=await res.json();if(!res.ok)throw Error(data.error||'读取失败');
+    box.replaceChildren();if(!data.entries.length)box.textContent='还没有匹配的已保存资料。';
+    for(const item of data.entries){
+      const row=entry(box,'scenario',item.description);
+      entry(row,'tiny',item.source+' · '+new Date(item.checked).toLocaleString('zh-CN'));
+      if(item.url)addCitations(row,[{title:'打开来源',url:item.url}]);
+    }
+  }catch(err){box.textContent=err.message;}
+};
 $('market-history').onclick=()=>readMarket(false);
 $('haina-settings').onclick=()=>{pendingMarketRetry=null;$('haina-error').textContent='';$('haina-dialog').showModal();$('haina-key').focus();};
 $('close-haina').onclick=()=>$('haina-dialog').close();
@@ -538,10 +559,10 @@ function feedbackBar(turn,index){
   bar.style.marginBottom='12px';
   if(turn.market){
     marketEvidence(bar,turn.market);
-    if(turn.market.needs_key && index===lastAssistantIndex){
-      const cfg=document.createElement('button');cfg.className='btn secondary';cfg.textContent='连接海纳并继续查询';
+    if((turn.market.needs_key || turn.market.optional_key) && index===lastAssistantIndex){
+      const cfg=document.createElement('button');cfg.className='btn secondary';cfg.textContent=turn.market.optional_key?'连接海纳商品数据':'连接海纳并继续查询';
       cfg.onclick=()=>{
-        const topic=turn.market.kinds.map(k=>k==='review'?'评价':'报价').join('和');
+        const topic=turn.market.kinds.map(k=>({product:'报价',review:'评价',basic:'商品资料',deal:'券后优惠',web:'公开资料'}[k])).join('和');
         pendingMarketRetry='请查「'+turn.market.query+'」的'+topic;
         $('haina-error').textContent='';$('haina-dialog').showModal();$('haina-key').focus();
       };
@@ -567,20 +588,61 @@ function feedbackBar(turn,index){
   }
   $('chat').appendChild(bar);
 }
+function timeline(parent,live){
+  const panel=document.createElement('details');panel.className='research';panel.open=live;
+  const title=document.createElement('summary');title.textContent=live?'正在分析与查证':'查看本次分析与来源';
+  const list=document.createElement('ol');panel.append(title,list);parent.append(panel);
+  return {panel,list,title};
+}
+function showEvent(view,index,event){
+  if(index<0 || index>64 || !event || index>view.list.children.length)return;
+  const row=view.list.children[index] || document.createElement('li');
+  row.textContent=event.title;
+  if(event.detail){const detail=document.createElement('small');detail.textContent=event.detail;row.append(detail);}
+  if(event.url)addCitations(row,[{title:'打开来源',url:event.url}]);
+  if(!row.parentNode)view.list.append(row);
+}
+async function readTurn(response,onEvent){
+  if(!response.headers.get('Content-Type')?.includes('application/x-ndjson'))return response.json();
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let partial='',result=null;
+  try{
+    while(true){
+      const part=await reader.read();partial+=decoder.decode(part.value,{stream:!part.done});
+      let end;
+      while((end=partial.indexOf('\n'))>=0){
+        const line=partial.slice(0,end);partial=partial.slice(end+1);
+        if(!line)continue;
+        const event=JSON.parse(line);
+        if(event.type==='activity')onEvent(event);
+        if(event.type==='result')result=event.data;
+        if(event.type==='error')throw Error(event.error);
+      }
+      if(part.done)break;
+    }
+  }finally{reader.releaseLock();}
+  if(!result)throw Error('连接中断，尚未收到完整回答。');
+  return result;
+}
 let lastAssistantIndex=-1;
 async function call(message,action='message',extra={}){
   if(busy)return;
   busy=true;
   for(const id of ['send','reset','analyze','try-tag','configure']) $(id).disabled=true;
-  let pendingBubble;
+  let pendingBubble,progress;
   if(action==='message'){
     $('page-pricing').dataset.empty='false';
     bubble(message,'user');pendingBubble=$('chat').lastElementChild;
   }
   $('status').textContent=action==='message'?'正在核算，查询可用的参考资料…':'读取会话…';
   try{
-    const res=await fetch('/api/agent/message',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,message,action,extra})});
-    const data=await res.json();
+    const headers=localHeaders();
+    if(action==='message' && window.ReadableStream && window.TextDecoder)headers.Accept='application/x-ndjson';
+    const res=await fetch('/api/agent/message',{method:'POST',headers,body:JSON.stringify({session_id:sid,message,action,extra})});
+    const data=await readTurn(res,event=>{
+      if(!progress){progress=timeline($('chat'),true);progress.panel.scrollIntoView({block:'nearest'});}
+      showEvent(progress,event.index,event.event);
+    });
     if(!res.ok)throw Error(data.error||'请求失败');
     sid=data.session_id;
     try{localStorage.setItem(memoryKey,sid);}catch{}
@@ -594,7 +656,12 @@ async function call(message,action='message',extra={}){
     lastAssistantIndex=data.state.history.length-1;
     data.state.history.forEach((turn,index)=>{
       bubble(turn.text,turn.role==='user'?'user':'bot',turn.market?.citations || []);
-      if(turn.role==='assistant')feedbackBar(turn,index);
+      if(turn.role==='assistant'){
+        if(turn.activity?.length){
+          const view=timeline($('chat'),false);turn.activity.forEach((event,i)=>showEvent(view,i,event));
+        }
+        feedbackBar(turn,index);
+      }
     });
     $('chat').scrollTop=$('chat').scrollHeight;
     if(message && $('message').value.trim()===message) $('message').value='';
@@ -604,6 +671,7 @@ async function call(message,action='message',extra={}){
     $('status').textContent=action==='feedback'?'这条反馈已保存到本机':action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
     return true;
   }catch(e){
+    if(progress)progress.panel.remove();
     if(pendingBubble){pendingBubble.remove();$('page-pricing').dataset.empty=String(!$('chat').childElementCount);if(!$('message').value)$('message').value=message;}
     $('status').textContent='请求失败 · '+e.message;return false;
   }
