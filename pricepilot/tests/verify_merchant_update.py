@@ -12,8 +12,8 @@ import threading
 from zipfile import ZipFile
 
 FEED = Path(__file__).resolve().parents[2] / "updates"
-OLD = "1.7.3"
-NEW = "1.7.4"
+OLD = "1.7.5"
+NEW = "1.7.6"
 START = "我卖短袖，进价12元，包装1元，平台抽成5%。卖19元或29元，每卖一件分别能剩多少钱？"
 CASES = {
     "原会话续算":[
@@ -36,6 +36,13 @@ CASES = {
     "亏损档位":[("外套进价31元，包装2元，没有抽成。卖32元或48元，每件剩多少？", ["-1.00","15.00"]),
          ("48元每天卖3件，降到32元要卖几件才追平？", ["-1.00","卖再多","45.00"])],
 }
+
+CASES["退货与更正"]=[(START, ["5.05", "14.55"]),
+ ("同等条件，19元档100人进店，成交20件，其中退了12件；29元档100人进店，成交5件。",["40.40","72.75","29 元档的每百人贡献较高"]),
+ ("更正，19元那档共退了2件。", ["90.90","19 元档的每百人贡献较高"])]
+CASES["模拟试卖"]=[(START,["5.05"]),("模拟数据，同等条件，19元档100人进店，成交20件；29元档100人进店，成交5件。",["仅作试算","实际客流"])]
+# Synthetic store file generated with the team's garment.exportData (c0d25a5).
+GARMENT = {'Product': {'id': 'coat', 'name': '羽绒服', 'intake': '我进了20件羽绒服，拿货价360元', 'purchase_quantity': 20, 'brand': '门店试用', 'style_code': 'YR-01', 'store_sku': '', 'supplier': '', 'specifications': '', 'attributes': '', 'purchase_per_piece_yuan': 360, 'stated_unit_variable_cost_yuan': None, 'other_variable_cost_per_piece_yuan': 20, 'fee_rate_pct': 2, 'photo_sources': [], 'break_even_yuan': 387.76, 'fixed_cost_included': False}, 'currency': 'CNY', 'MarketQuote': [{'id': 'same', 'product_id': 'coat', 'source': '门店 A', 'match_type': 'exact', 'price_type': 'public', 'listing_price_yuan': 399, 'member_price_yuan': None, 'shipping_yuan': 5, 'reviewed_at': '2026-12-05', 'exclusion_reason': None, 'used_in_reference': True, 'selected_price_evidence': True}, {'id': 'member', 'product_id': 'coat', 'source': '门店 B', 'match_type': 'exact', 'price_type': 'conditional', 'listing_price_yuan': 289, 'member_price_yuan': 269, 'shipping_yuan': 0, 'conditions': '需会员', 'reviewed_at': '2026-12-05', 'exclusion_reason': '仅作条件价或待核实报价', 'used_in_reference': False, 'selected_price_evidence': False}], 'SalesObservation': [{'id': 's1', 'product_id': 'coat', 'date': '2026-12-05', 'store': '门店 A', 'source': '收银', 'units_sold': 2, 'net_revenue_yuan': 760, 'discount_total_yuan': 20, 'refund_total_yuan': 20, 'variable_cost_total_yuan': 710, 'fee_included_yuan': 0, 'recorded_fee_rate_pct': 0, 'actual_unit_price_yuan': 400, 'net_average_per_piece_yuan': 380, 'contribution_yuan': 50}]}
 
 def run_host(root, data, feed):
     sys.path.insert(0,str(root))
@@ -93,6 +100,8 @@ def verify(args):
                 assert term in answer,(case,question,term,answer)
             log.append({"scenario":case,"question":question,"answer":answer})
             if args.video: page.wait_for_timeout(1300)
+        def hold():
+            if args.video: page.wait_for_timeout(950)
         def settings():
             page.locator("#app-settings").click()
             page.locator("#settings-updates").click()
@@ -125,6 +134,71 @@ def verify(args):
                     page.locator("#reset").click()
                     expect(page.locator(".bubble.bot")).to_have_count(0)
                 for question,required in turns: send(case,question,required)
+            page.locator("#reset").click()
+            expect(page.locator(".bubble.bot")).to_have_count(0)
+            page.locator("#other-tools summary").click()
+            page.locator("#open-team").click()
+            page.locator("#team-file").set_input_files(dict(name="garment.json",mimeType="application/json",buffer=json.dumps(GARMENT,ensure_ascii=False).encode()))
+            expect(page.locator("#team-preview")).to_contain_text("404")
+            page.locator("#team-accept").click()
+            expect(page.locator("#team-panel")).not_to_be_visible()
+            page.locator("#open-shop-quote").click()
+            expect(page.locator("#shop-summary")).to_contain_text("404")
+            expect(page.locator("#shop-rows")).to_contain_text("会员")
+            hold()
+            page.locator("#shop-sale-tab").click()
+            expect(page.locator("#shop-summary")).to_contain_text("760.00")
+            for field,value in {"source":"验收小票","price":"29","units":"10","discount":"20","refund":"29","net":"260","cost":"130"}.items():
+                page.locator("#ss-"+field).fill(value)
+            page.locator("#shop-sale button").click()
+            expect(page.locator("#shop-status")).to_contain_text("241.00")
+            page.locator("#ss-net").fill("241")
+            page.locator("#shop-sale button").click()
+            expect(page.locator("#shop-summary")).to_contain_text("1001.00")
+            hold()
+            page.locator('[data-close="shop-panel"]').click()
+            page.locator("#open-compete").click()
+            expect(page.locator("#cp-peer")).to_have_value("404")
+            for field,value in {"reference":"404","prices":"399，419","stock":"15"}.items():
+                page.locator("#cp-"+field).fill(value)
+            for field,value in {"own":"10","peer":"10","outside":"10","half":"30"}.items():
+                page.locator('[data-field="'+field+'"]').fill(value)
+            page.locator('#compete-form button[type="submit"]').click()
+            expect(page.locator(".bubble.bot").last).to_contain_text("合计贡献")
+            hold()
+            page.locator("#open-poll").click()
+            for key,n in zip("abc",["399","409","419"]): page.locator("#pp-"+key).fill(n)
+            page.locator("#poll-create button").click()
+            for k in range(3):
+                page.locator("#poll-next").click()
+                hold()
+                page.get_by_role("button",name="愿意买" if k!=1 else "暂时不买",exact=True).click()
+                expect(page.locator("#ballot-content")).to_contain_text("已记录")
+                page.locator("#ballot-close").click()
+            expect(page.locator("#poll-groups")).to_contain_text("0/1")
+            hold()
+            page.locator("#poll-end").click()
+            expect(page.locator("#poll-groups")).to_contain_text("已结束")
+            page.locator('[data-close="poll-panel"]').click()
+            send("匿名三档询价后的追问","问卷结果怎么样？",["0/1","1/1","口头意愿"])
+            page.locator('button[data-intake="tag"]:visible').first.click()
+            page.locator("#intake-source").select_option("invoice")
+            # Small valid RGB PNG made from a plain synthetic scan.
+            import zlib,struct
+            def chunk(kind,data):
+                return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+            png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",300,1,8,2,0,0,0))
+            png+=chunk(b"IDAT",zlib.compress(b"\0"+b"\xff"*900))+chunk(b"IEND",b"")
+            page.locator("#doc-photo").set_input_files(dict(name="invoice.png",mimeType="image/png",buffer=png))
+            page.locator("#keep-proof").check()
+            page.locator("#intake-check summary").click()
+            page.locator("#fi-quantity").fill("20")
+            page.locator("#confirm-intake").click()
+            expect(page.locator("#intake-panel")).not_to_be_visible()
+            page.locator('[data-page="products"]:visible').first.click()
+            page.get_by_role("button",name="进货单原图",exact=False).click()
+            expect(page.locator("#proof-fields")).to_contain_text("采购件数：20")
+            assert page.locator("#proof-image").evaluate("(e)=>e.complete && e.naturalWidth===300")
             assert not errors, errors
         video=page.video
         ctx.close()
