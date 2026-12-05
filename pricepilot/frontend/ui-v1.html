@@ -117,7 +117,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="chat-head"><div><b id="thread-name">本次定价</b><div class="tiny" id="model-state">正在读取会话…</div></div><button class="btn ghost" id="reset">换一件商品</button></div>
 <div id="chat" class="chat" role="log" aria-label="定价对话" aria-live="polite"></div>
 <div class="composer"><label class="ask-label" for="message">问定价</label><div class="inputrow"><textarea id="message" rows="2" placeholder="例如：纯棉短袖进价 12 元，卖 19 还是 29？"></textarea><button class="btn" id="send">帮我定价</button></div>
-<div class="compose-tools"><button class="btn ghost" data-intake="tag">拍吊牌 / 进货单</button><button type="button" class="btn ghost" id="chat-voice">语音说</button><button class="btn ghost" id="chat-market">查这款的价格和评价</button></div>
+<div class="compose-tools"><button class="btn ghost" data-intake="tag">拍吊牌 / 进货单</button><button type="button" class="btn ghost" id="chat-voice">语音说</button><button class="btn ghost" id="chat-market">查这款的价格和评价</button><button type="button" class="btn ghost" id="open-poll">问顾客愿付多少</button></div>
 <span class="tiny" id="status" role="status">可以开始对话</span></div></section>
 <details id="analysis-drawer" class="workspace-fold" hidden><summary>查看定价报告与商品资料</summary><div class="side-stack">
 <div class="card report-card"><h3 id="report-heading" tabindex="-1">定价报告</h3><div id="report" class="muted tiny">录入商品后，会在这里比较各档售价。</div><div id="decision-panel" hidden><label>店主决定<select id="decision-price" aria-label="店主决定"></select></label>
@@ -128,7 +128,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <details class="card ux-details"><summary>模型与数据说明</summary><div class="tiny">配置模型后，你发送的商品资料及最近对话会交给所配置的模型服务理解和解释。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></details>
 </div></details>
 <details id="other-tools" class="workspace-fold"><summary>更多工具</summary><div class="capture-tools">
-<button class="btn ghost" data-intake="manual">手工录入</button><button class="btn ghost" id="open-team">导入团队商品</button><button class="btn ghost" data-study>记录询价 / 试卖</button><button class="btn ghost" id="analyze">重新分析现有资料</button></div><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
+<button type="button" class="btn ghost" id="open-compete">比较竞争情景</button><button type="button" class="btn ghost" id="open-shop-quote">核对同款报价</button><button type="button" class="btn ghost" id="open-shop-sale">核对实际收款</button><button class="btn ghost" data-intake="manual">手工录入</button><button class="btn ghost" id="open-team">导入团队商品</button><button class="btn ghost" data-study>记录询价 / 试卖</button><button class="btn ghost" id="analyze">重新分析现有资料</button></div><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
 <div class="quick-intro"><h2 id="quick-title">成本速算</h2><p>比较两个标价扣掉进价后各剩多少。</p></div>
 <form id="quick-form"><div class="quick-fields">
 <label>每件进价（元）<input type="number" inputmode="decimal" min="0" max="10000000" step=".01" id="quick-cost" required placeholder="如 12"></label>
@@ -173,6 +173,42 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 
 </main></div></div>
 <nav class="mobile-nav"><button class="active" data-page="overview"><span>▦</span>总览</button><button data-page="products"><span>▣</span>商品</button><button data-page="pricing"><span>✳</span>定价</button><button data-page="market"><span>◎</span>市场</button><button data-page="feedback"><span>◌</span>试用反馈</button></nav>
+<dialog id="compete-panel" class="key-panel field-panel"><form id="compete-form">
+<div class="field-heading"><h2>两家店卖同款，试哪个价？</h2><button type="button" class="btn ghost" data-close="compete-panel">关闭</button></div>
+<p>先填对手的普通单买含运价。在两家同价时，你估计一批客人里有几人买你家、买对手或干脆不买？</p>
+<div class="field-grid"><label>两家同价时的参照价（元）<input id="cp-reference" type="number" min=".01" step=".01" required></label><label>对手现在的含运价（元）<input id="cp-peer" type="number" min=".01" step=".01" required></label>
+<label>本店候选价（元，用逗号分隔）<input id="cp-prices" required placeholder="19，29"></label><label>目前可售库存（可留空）<input id="cp-stock" type="number" min="0" step="1"></label></div>
+<div id="cp-groups"></div><button type="button" id="cp-add" class="btn ghost">加一组不同偏好的顾客</button><p class="tiny" id="cp-note" role="status"></p><button class="btn" type="submit">用这些假设试算</button></form></dialog>
+<dialog id="shop-panel" class="key-panel field-panel">
+<div class="field-heading"><h2 id="shop-heading">同款报价与实收</h2><button type="button" class="btn ghost" data-close="shop-panel">关闭</button></div>
+<div class="actions"><button class="btn secondary" type="button" id="shop-quote-tab">核对报价</button><button class="btn secondary" type="button" id="shop-sale-tab">销售对账</button></div>
+<form id="shop-quote"><label>报价来源<input id="sq-source" required maxlength="120" placeholder="店铺、商品链接或门店价签"></label>
+<div class="field-grid"><label>与本店商品相比<select id="sq-match"><option value="unknown">还没核对</option><option value="exact">同款同规格</option><option value="similar">相似款</option></select></label>
+<label>价格条件<select id="sq-kind"><option value="public">普通单买价</option><option value="conditional">会员、满减或用券</option><option value="unknown">不清楚</option></select></label>
+<label>标价（元）<input id="sq-price" required type="number" min=".01" step=".01"></label><label>单件运费（元）<input id="sq-shipping" type="number" min="0" step=".01" placeholder="包邮填 0，未知留空"></label></div>
+<button class="btn" type="submit">保存这条报价</button></form>
+<form hidden id="shop-sale"><label>收款记录来源<input id="ss-source" required maxlength="120" placeholder="例如 12 月 5 日门店收银小票 018"></label>
+<div class="field-grid"><label>折前单价（元）<input id="ss-price" required type="number" min="0" step=".01"></label>
+<label>售出件数<input id="ss-units" required type="number" min="1" step="1"></label>
+<label>商家承担的折扣（元）<input id="ss-discount" required type="number" min="0" step=".01" placeholder="无则填 0"></label>
+<label>已退款（元）<input id="ss-refund" required type="number" min="0" step=".01" placeholder="无则填 0"></label>
+<label>实际收到（元）<input id="ss-net" required type="number" min="0" step=".01"></label>
+<label>整笔变动成本（元，含手续费）<input id="ss-cost" type="number" min="0" step=".01" placeholder="未知可留空"></label></div>
+<button class="btn" type="submit">核对并保存</button></form>
+<p id="shop-status" role="status"></p><div id="shop-summary"></div><div id="shop-rows"></div></dialog>
+<dialog id="poll-panel" class="key-panel field-panel">
+<div class="field-heading"><h2>三档顾客询价</h2><button type="button" class="btn ghost" data-close="poll-panel">关闭</button></div>
+<form id="poll-create"><p>每位顾客随机看到一个售价，回答今天愿不愿意买。</p><div class="field-grid">
+<label>售价一（元）<input required id="pp-a" type="number" min=".01" step=".01"></label>
+<label>售价二（元）<input required id="pp-b" type="number" min=".01" step=".01"></label>
+<label>售价三（元）<input required id="pp-c" type="number" min=".01" step=".01"></label></div><button class="btn">开始这轮询价</button></form>
+<div id="poll-admin" hidden><div id="poll-groups"></div><p class="tiny">范围是口头愿买比例的 95% 区间。顾客少时范围会很宽。</p>
+<div class="actions"><button class="btn" id="poll-next">请一位顾客作答</button><button class="btn secondary" id="poll-share">同一 Wi-Fi 手机参与</button>
+<button class="btn ghost" id="poll-refresh">刷新结果</button><button class="btn ghost" id="poll-end">结束本轮</button></div>
+<label id="poll-url-label" hidden>顾客用手机打开此地址<input readonly id="poll-url"></label></div><p id="poll-note" role="status"></p></dialog>
+<dialog id="ballot-panel" class="key-panel"><div id="ballot-content"></div><p id="ballot-note" role="status"></p><button class="btn ghost" id="ballot-close">交还店员</button></dialog>
+<dialog id="proof-panel" class="key-panel field-panel"><div class="field-heading"><h2>照片凭证</h2><button type="button" data-close="proof-panel" class="btn ghost">关闭</button></div><img id="proof-image" alt="本机保存的商品凭证" style="width:100%;max-height:50vh;object-fit:contain"><pre id="proof-fields"></pre></dialog>
+
 <dialog id="team-panel" class="key-panel field-panel">
 <div class="field-heading"><h2>导入团队商品</h2><button type="button" class="btn ghost" data-close="team-panel">关闭</button></div>
 <label>选择李书赫服装导出或 V0.3 商品文件<input type="file" id="team-file" accept=".json,application/json"></label>
@@ -184,7 +220,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="field-heading"><h2>录入商品资料</h2><button type="button" class="btn ghost" data-close="intake-panel">关闭</button></div>
 <label>资料来源<select id="intake-source"><option value="invoice">进货单</option><option value="tag">商品吊牌</option><option value="voice">口述</option><option value="manual">手工录入</option></select></label>
 <div id="photo-fields"><label>单据照片<input type="file" id="doc-photo" accept="image/*"></label>
-<label>识别方式<select id="scan-mode"><option value="local">Windows 本机文字识别</option><option value="cloud">发送图片到已配置的 OpenAI 模型</option></select></label>
+<label><input type="checkbox" id="keep-proof" style="width:auto"> 核对后保留本机照片凭证</label><label>识别方式<select id="scan-mode"><option value="local">Windows 本机文字识别</option><option value="cloud">发送图片到已配置的 OpenAI 模型</option></select></label>
 <button type="button" class="btn secondary" id="scan-photo">识别照片</button>
 <details id="raw-wrap" hidden><summary>查看识别原文</summary><pre id="raw-ocr"></pre></details>
 <label id="line-wrap" hidden>选择本次录入的商品行<select id="scan-row"></select></label></div>
@@ -193,7 +229,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <details id="intake-check"><summary>核对或手动填写商品资料</summary><div class="field-grid">
 <label>商品名称<input id="fi-name" maxlength="80"></label><label>款号<input id="fi-style_code" maxlength="80"></label>
 <label>品牌<input id="fi-brand" maxlength="80"></label><label>面料 / 规格<input id="fi-spec" maxlength="80"></label>
-<label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label>数量（件）<input id="fi-quantity" type="number" min="1" step="1"></label>
+<label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label><span id="qty-caption">当前库存（件）</span><input id="fi-quantity" type="number" min="1" step="1"></label>
 <label>吊牌标价（元）<input id="fi-tag_price" type="number" min="0" step="0.01"></label><label>包装、运费等（元/件）<input id="fi-other_variable_cost" type="number" min="0" step="0.01"></label>
 <label>渠道费率（%）<input id="fi-fee_rate_pct" type="number" min="0" max="99.99" step="0.01"></label><label>最低贡献（元/件）<input id="fi-min_unit_contribution" type="number" min="0" step="0.01"></label>
 <label>要比较的售价（元）<input id="fi-candidate_prices" placeholder="例如 19，29"></label><label>本次试卖目标<select id="fi-goal"><option value="">暂不指定</option><option value="orders">优先成交</option><option value="contribution">优先贡献</option></select></label>
@@ -403,7 +439,7 @@ async function configure(offline){
 }
 $('applyCfg').onclick=()=>configure(false);
 $('offline').onclick=()=>configure(true);
-const fieldNames = {tag_price:'吊牌标价（元）',spec:'面料 / 规格',name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
+const fieldNames = {tag_price:'吊牌标价（元）',spec:'面料 / 规格',name:'商品', unit_cost:'每件进货成本（元）', quantity:'当前库存（件）', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
 function entry(parent, cls, content) {
   const el = document.createElement('div');
   el.className = cls;
@@ -434,6 +470,7 @@ $('save-decision').onclick=async()=>{
   finally{$('save-decision').disabled=false;}
 };
 function render(data) {
+  lastData=data;
   renderDecision(data);
   showFieldEvidence(data);
   const imported=data.state.field_evidence?.team_import;
@@ -467,6 +504,18 @@ function render(data) {
       entry(line,'',value);
     }
   }
+  const evidence=data.state.field_evidence||{};
+  const productBox=$('product-details');
+  const purchased=evidence.invoice_quantity??imported?.purchase_quantity;
+  if(purchased!=null)entry(productBox,'field-row','采购凭证数量：'+purchased+' 件');
+  for(const photo of evidence.photos||[]){
+    const b=document.createElement('button');b.className='btn ghost';b.textContent=(photo.source==='invoice'?'进货单':'吊牌')+(photo.original?'原图':'照片副本')+' · '+(photo.fields.name||p.name||'查看');b.onclick=()=>openProof(photo);productBox.append(b);
+  }
+  const shop=data.report?.retail_summary;
+  if(shop){
+    if(shop.reference!=null)entry($('evidence-result'),'scenario-title','同款普通含运参考 ¥'+shop.reference);
+    if(shop.verified)entry($('evidence-result'),'tiny',shop.verified+' 笔收款已对平，合计 ¥'+shop.receipts.toFixed(2));
+  }
   const unknown=(p.unknown_fields||[]).map(k=>fieldNames[k]||k);
   $('product-quality').textContent = '当前商品已确认 '+fields.length+' 项'+(unknown.length?'。明确未知：'+unknown.join('、'):'。');
   $('kpi-products').textContent=p.name?'1':'—';
@@ -495,6 +544,11 @@ function render(data) {
       entry(parameters,'scenario-line',slot.label+'　'+names[slot.status]+(slot.reason==='skipped'?'（已跳过）':'')+value);
     }
     for(const assumption of r.assumptions||[])entry(parameters,'tiny','试算假设 · '+assumption);
+  }
+  if(['poll','competition','receipts'].includes(r.business_answer?.type)){
+    $('kpi-price').textContent=r.business_answer.type==='receipts'?'待决策':'待试卖';
+    if(r.parameters)box.append(parameters);
+    return;
   }
   if(r.business_answer?.type==='observed_trial'){
     const price=r.business_answer.trial_price;
@@ -699,6 +753,7 @@ function fillDraft(d){
   for(const k of intakeKeys)if(d[k]!=null)$('fi-'+k).value=Array.isArray(d[k])?d[k].join('，'):d[k];
 }
 function sourceChanged(){
+  $('qty-caption').textContent=$('intake-source').value==='invoice'?'采购件数（不计作库存）':'当前库存（件）';
   $('intake-check').open=$('intake-source').value==='manual';
   scanGeneration++;draftLines=[];clearFields();
   $('photo-fields').hidden=!['tag','invoice'].includes($('intake-source').value);
@@ -763,7 +818,17 @@ $('parse-voice').onclick=async()=>{try{const data=await capturePost('voice',{tex
 $('intake-form').onsubmit=async e=>{
   e.preventDefault();const fields={};
   for(const k of intakeKeys){const v=$('fi-'+k).value.trim();if(v)fields[k]=k==='candidate_prices'?v.split(/[，,、/\s]+/).filter(Boolean):v;}
-  const ok=await call('','capture',{source:$('intake-source').value,fields});
+  const extra={source:$('intake-source').value,fields};
+  if(['tag','invoice'].includes(extra.source)&&$('keep-proof').checked){
+    const f=$('doc-photo').files[0];
+    if(!f){captureHint('请先选择要保留的照片。');return;}
+    try{
+      extra.original=f.size<=4400000&&['image/jpeg','image/png','image/webp'].includes(f.type);
+      extra.photo=extra.original?await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('照片读取失败'));reader.readAsDataURL(f);}):await photoData(f);
+      extra.raw_text=$('raw-wrap').hidden?'':$('raw-ocr').textContent;
+    }catch(e){captureHint(e.message);return;}
+  }
+  const ok=await call('','capture',extra);
   if(ok){$('intake-panel').close();navigate('pricing');}else captureHint($('status').textContent);
 };
 function studyGuide(){
@@ -809,6 +874,148 @@ function showFieldEvidence(data){
   for(const note of result.notes)entry(box,'tiny',note);
 }
 
+async function shopApi(path,payload={}){
+  const response=await fetch('/api/'+path,{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,...payload})});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'本次操作未完成');
+  return data;
+}
+function retailRows(){
+  const evidence=lastData?.state?.field_evidence||{};
+  return Object.fromEntries(['quotes','sales'].map(k=>[k,[...(evidence.imported_retail?.[k]||[]),...(evidence.shop_records?.[k]||[])]]));
+}
+let shopTab='quotes', shopEntry=null;
+function showShop(which){
+  shopTab=which;
+  $('shop-quote').hidden=which!=='quotes';$('shop-sale').hidden=which!=='sales';
+  const rows=retailRows()[which], box=$('shop-rows'),summary=$('shop-summary');box.replaceChildren();summary.replaceChildren();
+  const checked=lastData?.report?.retail_summary;
+  if(checked && which==='quotes' && checked.reference!=null)entry(summary,'scenario-title','同款普通含运参考 ¥'+checked.reference);
+  if(checked && which==='sales')entry(summary,'scenario-title','核对通过 '+checked.verified+' 笔 · 实收 ¥'+checked.receipts.toFixed(2));
+  for(const r of rows){
+    const line=entry(box,'scenario','');
+    entry(line,'scenario-title',r.source+(r.date?' · '+r.date:''));
+    if(which==='quotes'){
+      entry(line,'tiny',(r.price!=null?'标价 ¥'+r.price:'公开标价未知')+(r.member==null?'':' · 会员价 ¥'+r.member)+(r.total==null?' · 单件含运价未知':' · 含运 ¥'+r.total));
+      entry(line,'tiny',r.reason||'已核对的同款普通单买价');
+      if(r.condition)entry(line,'tiny',r.condition);
+      if(r.url && /^https?:\/\//i.test(r.url)){const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看报价出处';line.append(link);}
+    }else{
+      entry(line,'tiny',r.reason||('实收 ¥'+r.net.toFixed(2)+(r.contribution==null?' · 变动成本待补':' · 留下 ¥'+r.contribution.toFixed(2))));
+    }
+  }
+}
+function openShop(which){shopEntry=crypto.randomUUID();$('shop-status').textContent='';showShop(which);$('shop-panel').showModal();}
+$('open-shop-quote').onclick=()=>openShop('quotes');$('open-shop-sale').onclick=()=>openShop('sales');
+$('shop-quote-tab').onclick=()=>{shopEntry=crypto.randomUUID();showShop('quotes');};
+$('shop-sale-tab').onclick=()=>{shopEntry=crypto.randomUUID();showShop('sales');};
+async function saveShop(event,kind){
+  event.preventDefault();
+  if(!lastData?.state?.product?.name){$('shop-status').textContent='请先在定价对话里填这件商品的名称。';return;}
+  const record=kind==='quote'?{source:$('sq-source').value,match_type:$('sq-match').value,price_type:$('sq-kind').value,
+      listing_price_yuan:$('sq-price').value,shipping_yuan:$('sq-shipping').value}:
+    {source:$('ss-source').value,actual_unit_price_yuan:$('ss-price').value,units_sold:$('ss-units').value,
+      discount_total_yuan:$('ss-discount').value,refund_total_yuan:$('ss-refund').value,
+      net_revenue_yuan:$('ss-net').value,variable_cost_total_yuan:$('ss-cost').value};
+  const form=event.currentTarget,b=form.querySelector('button');b.disabled=true;
+  try{
+    const ok=await call('','shop_record',{kind,record,entry_id:shopEntry});
+    if(ok){form.reset();shopEntry=crypto.randomUUID();showShop(shopTab);$('shop-status').textContent='已保存到这件商品。';}
+    else $('shop-status').textContent=$('status').textContent;
+  }finally{b.disabled=false;}
+}
+$('shop-quote').onsubmit=e=>saveShop(e,'quote');$('shop-sale').onsubmit=e=>saveShop(e,'sale');
+const groupFields=[['own','会买本店的人数'],['peer','会买对手的人数'],['outside','两家都不买的人数'],['half','本店相对不买的选择比减半，估计要贵几元？']];
+function addCustomerGroup(group={}){
+  const box=$('cp-groups'),section=document.createElement('fieldset');
+  section.className='field-grid';const title=document.createElement('legend');
+  title.textContent='客群 '+(box.children.length+1);section.append(title);
+  for(const [key,label] of groupFields){
+    const wrap=document.createElement('label'),input=document.createElement('input');wrap.textContent=label;
+    input.type='number';input.step=key==='half'?'.01':'1';input.min=key==='half'?'.01':key==='peer'?'0':'1';
+    input.required=true;input.dataset.field=key;input.value=group[key]??'';wrap.append(input);section.append(wrap);
+  }
+  if(box.children.length){const remove=document.createElement('button');remove.type='button';remove.className='btn ghost';remove.textContent='移除此组';remove.onclick=()=>{section.remove();$('cp-add').hidden=false;};section.append(remove);}
+  box.append(section);$('cp-add').hidden=box.children.length>=4;
+}
+$('cp-add').onclick=()=>addCustomerGroup();
+$('open-compete').onclick=()=>{
+  const prod=lastData?.state?.product||{},old=lastData?.state?.field_evidence?.competition_assumptions||{},ref=lastData?.report?.retail_summary?.reference;
+  $('cp-prices').value=(old.prices||prod.candidate_prices||[]).join('，');$('cp-peer').value=old.competitor??ref??'';
+  $('cp-reference').value=old.reference??'';$('cp-stock').value=old.stock??prod.quantity??'';
+  $('cp-groups').replaceChildren();for(const g of old.groups||[{}])addCustomerGroup(g);
+  $('cp-note').textContent=prod.name?'正在对 '+prod.name+' 做假设试算。':'请先在定价对话中录入商品。';$('compete-panel').showModal();
+};
+$('compete-form').onsubmit=async event=>{
+  event.preventDefault();const button=event.submitter;button.disabled=true;
+  const groups=[...$('cp-groups').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(i=>[i.dataset.field,i.value])));
+  try{
+    const ok=await call('','competition',{reference:$('cp-reference').value,competitor:$('cp-peer').value,stock:$('cp-stock').value,
+      prices:$('cp-prices').value.trim().split(/[，,、\s]+/),groups});
+    if(ok)$('compete-panel').close();else $('cp-note').textContent=$('status').textContent;
+  }finally{button.disabled=false;}
+};
+let currentPoll=null,ballotTicket=null;
+function showPoll(poll){
+  currentPoll=poll;
+  $('poll-create').hidden=!!poll?.open;$('poll-admin').hidden=!poll;
+  for(const id of ['poll-next','poll-end','poll-share'])$(id).hidden=!poll?.open;
+  const out=$('poll-groups');out.replaceChildren();
+  if(!poll)return;
+  entry(out,'scenario-title',poll.product+' · '+(poll.open?'正在询价':'本轮已结束'));
+  for(const g of poll.groups)entry(out,'scenario-line','¥'+g.price+' · '+(g.n?g.yes+'/'+g.n+' 人愿买（'+Math.round(100*g.yes/g.n)+'%），区间 '+g.interval[0]+'%–'+g.interval[1]+'%':'还没有回答'));
+}
+async function pollAction(fn){
+  try{await fn();}catch(e){$('poll-note').textContent=e.message;}
+}
+$('open-poll').onclick=()=>pollAction(async()=>{
+  if(!lastData?.state?.product?.name){$('status').textContent='请先在定价对话里填这件商品的名称。';$('message').focus();return;}
+  const p=lastData.state.product,prices=p.candidate_prices||[];
+  const mid=prices.length===2?Math.round((prices[0]+prices[1])*50)/100:null;
+  const suggested=prices.length===2?[prices[0],mid,prices[1]]:prices;
+  ['pp-a','pp-b','pp-c'].forEach((k,i)=>$(k).value=suggested[i]??'');
+  $('poll-note').textContent='';$('poll-url-label').hidden=true;$('poll-url').value='';
+  showPoll(null);$('poll-panel').showModal();showPoll((await shopApi('poll/current')).poll);
+});
+$('poll-create').onsubmit=e=>{e.preventDefault();pollAction(async()=>{
+  showPoll((await shopApi('poll/create',{prices:['pp-a','pp-b','pp-c'].map(k=>$(k).value)})).poll);$('poll-note').textContent='';
+});};
+$('poll-refresh').onclick=()=>pollAction(async()=>showPoll((await shopApi('poll/current')).poll));
+$('poll-end').onclick=()=>pollAction(async()=>{showPoll((await shopApi('poll/end',{id:currentPoll.id})).poll);$('poll-url-label').hidden=true;$('poll-note').textContent='已结束，原问卷停止收集。';});
+$('poll-share').onclick=()=>pollAction(async()=>{
+  const data=await shopApi('poll/share',{id:currentPoll.id});$('poll-url-label').hidden=false;$('poll-url').value=data.url;
+  $('poll-url').select();$('poll-note').textContent='可复制地址发给同店 Wi-Fi 的顾客。电脑和软件保持开启，链接两小时内有效。';
+});
+$('poll-next').onclick=()=>pollAction(async()=>{
+  const b=$('poll-next');b.disabled=true;
+  try{
+    ballotTicket=crypto.randomUUID();const a=await shopApi('poll/next',{id:currentPoll.id,ticket:ballotTicket});
+    const box=$('ballot-content');box.replaceChildren();entry(box,'tiny','匿名询价');entry(box,'scenario-title',a.product);
+    const ask=document.createElement('h2');ask.textContent='如果卖 '+a.price+' 元，你今天愿意买吗？';box.append(ask);
+    const buttons=entry(box,'actions','');$('ballot-note').textContent='';
+    for(const [label,yes] of [['愿意买',true],['暂时不买',false]]){
+      const vote=document.createElement('button');vote.className=yes?'btn':'btn secondary';vote.textContent=label;buttons.append(vote);
+      vote.onclick=async()=>{
+        buttons.querySelectorAll('button').forEach(x=>x.disabled=true);
+        try{const response=await shopApi('poll/vote',{id:currentPoll.id,ticket:ballotTicket,yes});showPoll(response.poll);
+          box.replaceChildren();entry(box,'scenario-title','谢谢，已记录');$('ballot-note').textContent='请把设备交还给店员。';}
+        catch(e){$('ballot-note').textContent=e.message;buttons.querySelectorAll('button').forEach(x=>x.disabled=false);}
+      };
+    }
+    $('ballot-panel').showModal();
+  }finally{b.disabled=false;}
+});
+$('ballot-close').onclick=()=>$('ballot-panel').close();
+async function openProof(metadata){
+  try{
+    const proof=await shopApi('intake/proof',{id:metadata.id});
+    $('proof-image').src=proof.image;
+    $('proof-fields').textContent=[...Object.entries(metadata.fields).map(([k,v])=>(k==='quantity'&&metadata.source==='invoice'?'采购件数':fieldNames[k]||k)+'：'+v),metadata.raw_text].filter(Boolean).join('\n');
+    $('proof-panel').showModal();
+  }catch(e){$('status').textContent=e.message;}
+}
+$('proof-panel').addEventListener('close',()=>{$('proof-image').removeAttribute('src');});
+
 let teamPayload=null, teamRevision=0;
 function clearTeam(){
   teamRevision++;teamPayload=null;$('team-accept').disabled=true;$('team-file').value='';
@@ -832,7 +1039,7 @@ $('team-file').onchange=async()=>{
   $('team-accept').disabled=true;teamPayload=null;$('team-preview').textContent='';$('team-select').replaceChildren();$('team-select-wrap').hidden=true;
   if(!file)return;
   try{
-    if(file.size>58000)throw Error('请选择小于 58 KB 的单个商品 JSON。');
+    if(file.size>480000)throw Error('请选择小于 480 KB 的单个商品 JSON。');
     const obj=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(revision!==teamRevision)return;
     teamPayload=obj;const rows=obj?.CostRecord||obj?.cost_records;
     if(Array.isArray(rows)&&rows.length>1){
