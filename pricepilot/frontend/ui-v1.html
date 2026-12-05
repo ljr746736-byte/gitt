@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>定价AI</title>
+<style>
+:root{--green:#174c37;--green2:#216448;--green-soft:#eaf2ec;--ink:#1f2b24;--muted:#718078;--line:#e6ebe6;--bg:#f7f9f7;--white:#fff;--amber:#a86d19;--amber-bg:#fff6e8;--red:#b54842;--shadow:0 8px 28px rgba(27,55,38,.055);font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--bg);font-synthesis:none}*{box-sizing:border-box}body{margin:0;background:var(--bg);font-size:14px;line-height:1.55}button,input,textarea{font:inherit}.app{min-height:100vh;display:grid;grid-template-columns:232px minmax(0,1fr)}.sidebar{background:#fff;border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh}.brand{display:flex;align-items:center;gap:10px;padding:0 9px;color:var(--green);font-size:19px;font-weight:800;letter-spacing:-.4px}.brandmark{width:31px;height:31px;border-radius:10px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:17px}.nav-label{padding:0 11px;color:#9aa49d;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:7px}.nav{display:grid;gap:4px}.nav button{border:0;background:transparent;color:#58665d;text-align:left;padding:10px 12px;border-radius:9px;display:flex;align-items:center;gap:11px;cursor:pointer;font-size:13px}.nav button .ico{width:18px;text-align:center;color:#829087;font-size:16px}.nav button.active{background:var(--green-soft);color:var(--green);font-weight:700}.nav button.active .ico{color:var(--green)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:15px 10px 0;color:var(--muted);font-size:11px}.main{min-width:0}.topbar{height:66px;background:rgba(255,255,255,.88);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 34px;position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}.crumb{color:var(--muted);font-size:12px}.topright{display:flex;align-items:center;gap:12px}.status{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;background:#f0f5f1;border-radius:30px;color:#456451;font-size:11px}.dot{width:7px;height:7px;background:#36a36d;border-radius:50%}.avatar{width:30px;height:30px;border-radius:50%;background:#e8eee9;color:var(--green);display:grid;place-items:center;font-weight:700}.content{max-width:1440px;margin:0 auto;padding:30px 34px 60px}.page{display:none}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:24px}.eyebrow{color:var(--green2);font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}.page-head h1{font-size:25px;letter-spacing:-.7px;margin:5px 0 4px;font-weight:750}.sub{color:var(--muted);font-size:13px}.btn{border:0;border-radius:9px;padding:10px 15px;background:var(--green);color:#fff;font-weight:650;cursor:pointer}.btn:hover{background:#103e2c}.btn.secondary{background:#eff4f0;color:#315b43}.btn.ghost{background:#fff;color:#526158;border:1px solid var(--line)}.btn:disabled{opacity:.5;cursor:wait}.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:19px;box-shadow:var(--shadow)}.card h2,.card h3{margin:0 0 12px;font-size:15px}.muted{color:var(--muted)}.tiny{font-size:11px;color:var(--muted)}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.kpi-label{font-size:12px;color:var(--muted)}.kpi-value{font-size:25px;font-weight:750;letter-spacing:-.5px;margin:7px 0 3px}.kpi-note{font-size:11px;color:#8b968e}.overview-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}.empty{border:1px dashed #d9e2db;background:#fbfcfb;border-radius:11px;padding:24px;text-align:center;color:var(--muted);font-size:12px}.insight{background:#f2f7f3;border-radius:11px;padding:15px;display:flex;gap:11px}.insight-icon{width:30px;height:30px;border-radius:9px;background:#e1eee5;color:var(--green);display:grid;place-items:center;flex:none}.product-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.profile{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8faf8;border:1px solid var(--line);padding:13px;border-radius:10px;min-height:130px}.pricing-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(290px,.8fr);gap:16px;align-items:start}.chat-card{padding:0;overflow:hidden}.chat-head{padding:17px 19px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.chat{height:420px;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px;background:#fff}.bubble{padding:12px 14px;border-radius:12px;white-space:pre-wrap;max-width:92%;font-size:13px;line-height:1.65}.bot{background:#f1f5f2;align-self:flex-start;color:#34443a}.user{background:var(--green);color:#fff;align-self:flex-end}.composer{padding:14px 17px;border-top:1px solid var(--line);background:#fff}.inputrow{display:flex;gap:9px;align-items:stretch}.inputrow textarea{flex:1;min-height:58px;max-height:130px;resize:vertical;border:1px solid #dce4dd;border-radius:10px;padding:11px;outline:none}.inputrow textarea:focus,input:focus{border-color:#6e9c7e;box-shadow:0 0 0 3px #e7f0e9}.actions{display:flex;align-items:center;gap:9px;margin-top:10px;flex-wrap:wrap}.side-stack{display:grid;gap:14px}.field-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #f0f2f0;font-size:12px}.field-row:last-child{border:0}.field-row span:first-child{color:var(--muted)}.price-callout{background:#f0f6f1;border-radius:11px;padding:14px;margin-bottom:12px}.price-callout strong{font-size:26px;color:var(--green)}.scenario{padding:10px 0;border-bottom:1px solid #eff2ef}.scenario:last-child{border:0}.scenario-title{font-weight:700;font-size:12px;margin-bottom:5px}.scenario-line{font-size:11px;color:#65736a;padding:2px 0}.risk-item{padding:10px 0;border-bottom:1px solid #eff2ef;font-size:12px}.risk-item:last-child{border:0}.tag{display:inline-block;padding:3px 7px;border-radius:20px;background:#f0f3f0;color:#647269;font-size:10px}.tag.warn{background:var(--amber-bg);color:var(--amber)}.tag.good{background:#eaf4ed;color:#26734b}.section-title{font-size:13px;font-weight:700;margin-bottom:12px}.mobile-nav{display:none}
+@media(max-width:1050px){.kpis{grid-template-columns:repeat(2,1fr)}.pricing-layout{grid-template-columns:1fr}.overview-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.app{display:block}.sidebar{display:none}.topbar{height:56px;padding:0 16px}.content{padding:22px 14px 88px}.page-head{display:block}.page-head .btn{margin-top:12px}.kpis{gap:9px}.kpi-value{font-size:21px}.product-grid{grid-template-columns:1fr}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);z-index:10;justify-content:space-around;padding:7px 3px env(safe-area-inset-bottom)}.mobile-nav button{border:0;background:transparent;color:#68766d;font-size:10px;display:grid;justify-items:center;gap:2px}.mobile-nav button.active{color:var(--green);font-weight:700}.mobile-nav span{font-size:17px}.chat{height:48vh;min-height:300px}.status{font-size:10px}}
+button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{position:fixed;inset:0;margin:auto;z-index:30;box-sizing:border-box;width:min(400px,92vw);border:1px solid var(--line);border-radius:16px;padding:22px;color:var(--text);background:white;box-shadow:0 16px 80px #16291c33}.key-panel::backdrop{background:#15352665}.key-panel h2{margin:0 0 8px}.key-panel label{display:block;margin:12px 0 5px;font-weight:600}.key-panel input{box-sizing:border-box;width:100%;padding:9px;font-size:16px;border:1px solid var(--line);border-radius:7px}.key-panel .actions{justify-content:flex-end}.key-error{color:#964112;min-height:16px}@media(max-width:700px){.pricing-layout,.chat-card,.inputrow,.composer{min-width:0}.inputrow textarea{min-width:0}.topright{gap:5px}.mobile-nav{padding-bottom:max(8px,env(safe-area-inset-bottom))}}
+.market-controls{display:flex;gap:10px;align-items:stretch;margin-top:8px;flex-wrap:wrap}.market-controls input,.market-controls select,.quote-link textarea{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 11px;max-width:100%}.market-controls input{flex:1 1 220px;min-width:0}.market-record{margin:12px 0;overflow-wrap:anywhere}.quote-amount{font-weight:700;color:var(--green);font-size:17px;margin-bottom:3px}.quote-link{margin:5px 0}.quote-link summary{color:var(--green);cursor:pointer;font-size:12px}.quote-link textarea{width:100%;font-size:12px}.market-record button{margin-top:8px}
+
+[hidden]{display:none!important}.update-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.update-line{display:flex;align-items:center;gap:10px;margin:18px 0}.key-panel .update-line input{width:auto;margin:0}.update-notes{white-space:pre-line}.update-notice{color:#174c37;background:#eaf2ec;border:1px solid #b7cebe;padding:7px 12px;border-radius:8px;cursor:pointer}
+</style></head><body><div class="app">
+<aside class="sidebar">
+<div class="brand"><div class="brandmark">价</div><span>定价AI</span></div>
+<div><div class="nav-label">WORKSPACE</div><nav class="nav">
+<button class="active" data-page="overview"><span class="ico">▦</span>经营总览</button>
+<button data-page="products"><span class="ico">▣</span>商品管理</button>
+<button data-page="pricing"><span class="ico">✳</span>智能定价</button>
+<button data-page="sales"><span class="ico">⌁</span>销售分析</button>
+<button data-page="market"><span class="ico">◎</span>商品比价</button>
+<button data-page="risk"><span class="ico">◇</span>风险预警</button>
+<button data-page="review"><span class="ico">↻</span>经营复盘</button>
+</nav></div>
+<div class="sidebar-foot">价有据 · AI 定价决策<br><span class="tiny">让每一次定价都有依据</span></div>
+</aside>
+<div class="main">
+<header class="topbar"><div class="crumb">工作空间　/　<span id="crumb">经营总览</span></div><div class="topright"><span class="status"><i class="dot"></i> 本机模式</span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button><button id="configure" class="btn secondary">模型设置</button></div></header>
+<main class="content">
+<section class="page active" id="page-overview">
+<div class="page-head"><div><div class="eyebrow">BUSINESS OVERVIEW</div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
+<div class="kpis">
+<div class="card"><div class="kpi-label">商品档案</div><div class="kpi-value" id="kpi-products">—</div><div class="kpi-note">当前会话已录入商品</div></div>
+<div class="card"><div class="kpi-label">本次单位成本</div><div class="kpi-value" id="kpi-cost">—</div><div class="kpi-note">以用户确认的成本为准</div></div>
+<div class="card"><div class="kpi-label">候选建议价格</div><div class="kpi-value" id="kpi-price">—</div><div class="kpi-note">按本次商品资料与目标计算</div></div>
+<div class="card"><div class="kpi-label">风险状态</div><div class="kpi-value" id="kpi-risk">待评估</div><div class="kpi-note">缺少数据不代表没有风险</div></div>
+</div>
+<div class="overview-grid">
+<div class="card"><h2>最近的定价分析</h2><div id="overview-product" class="empty">尚无定价记录。开始一次新品定价后，这里会显示当前商品和分析摘要。</div></div>
+<div class="card"><h2>PricePilot AI 提示</h2><div class="insight"><div class="insight-icon">✳</div><div><b style="font-size:13px">先建立商品事实，再讨论价格</b><div class="tiny" style="margin-top:5px">商品成本、款号、品质规格和市场报价需要标记来源。未知字段保持未知，模拟需求不能当作真实销量预测。</div></div></div><div style="margin-top:14px"><button class="btn secondary" data-goto="pricing">进入智能定价 →</button></div></div>
+</div>
+</section>
+<section class="page" id="page-products">
+<div class="page-head"><div><div class="eyebrow">PRODUCT CATALOG</div><h1>商品管理</h1><div class="sub">查看当前分析会话中的商品事实、成本与数据来源。</div></div><button class="btn secondary" data-goto="pricing">＋ 录入商品</button></div>
+<div class="product-grid"><div class="card"><h2>当前商品档案</h2><div id="product-details" class="empty">尚未录入商品</div></div><div class="card"><h2>数据质量与核验</h2><div id="product-quality" class="empty">录入商品后，系统会区分已知、未知与待核验字段。</div></div></div>
+</section>
+<section class="page" id="page-pricing">
+<div class="page-head"><div><div class="eyebrow">AI PRICING WORKSPACE</div><h1>智能定价</h1><div class="sub">描述商品，补齐关键资料，再比较不同价格方案。</div></div><span class="tag good">建议由商家确认</span></div>
+<div class="pricing-layout">
+<section class="card chat-card"><div class="chat-head"><div><b>定价AI</b><div class="tiny"><span id="model-state">正在读取模型配置…</span></div></div><button class="btn ghost" id="reset">新建会话</button></div>
+<div id="chat" class="chat"><div class="bubble bot">我可以帮你算一件衣服卖多少钱。告诉我进货价，或者直接问“这件 T 恤卖 19 还是 29 元？”</div></div>
+<div class="composer"><div class="inputrow"><textarea id="message" placeholder="描述商品、进货成本、数量或回答我的追问…"></textarea><button class="btn" id="send">发送</button></div><div class="actions"><button class="btn secondary" id="example">试试 19 元和 29 元</button><button class="btn secondary" id="analyze">用已有信息分析</button><span class="tiny" id="status">本地会话自动保存</span></div></div></section>
+<aside class="side-stack">
+<div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
+<div class="card"><h3>决策报告</h3><div id="report" class="muted tiny">补齐必要信息后生成</div></div>
+<div class="card"><h3>市场参考价</h3><div id="market-ref" class="tiny">尚未选择报价</div><div class="actions"><button class="btn secondary" data-goto="market">查商品报价</button><button class="btn ghost" id="clear-ref" hidden>移除报价</button></div></div>
+<div class="card"><h3>当前版本边界</h3><div class="tiny">配置模型后，你发送的商品资料及最近对话会交给所配置的模型服务理解和解释。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></div>
+</aside></div>
+</section>
+<section class="page" id="page-sales"><div class="page-head"><div><div class="eyebrow">SALES ANALYTICS</div><h1>销售分析</h1><div class="sub">日度、月度经营分析将在接入真实销售记录后启用。</div></div></div><div class="card"><div class="empty">尚未接入 POS 或销售流水。请勿将模拟情景当作实际销售数据。后续支持录入成交价、销量、折扣、退款、库存和客流。</div></div></section>
+<section class="page" id="page-market">
+<div class="page-head"><div><h1>商品比价</h1><div class="sub">按款号、面料和规格查找参考商品，再挑一条报价用于定价。</div></div><button id="haina-settings" class="btn secondary">海纳密钥</button></div>
+<div class="card"><form id="market-history-form">
+<label for="market-query"><b>商品名或款号</b></label>
+<div class="market-controls"><input id="market-query" maxlength="160" placeholder="例如：纯棉 200 克 白色短袖 T 恤">
+<select id="market-kind" aria-label="查询接口"><option value="product">商品检索 · 查报价</option><option value="deal">好价检索 · 查优惠</option><option value="basic">商品基础信息 · 查型号</option></select>
+<button id="market-search" class="btn">联网查询</button></div></form>
+<div class="actions"><button id="market-history" class="btn ghost">查本机历史</button><span id="haina-state" class="tiny"></span></div></div>
+<div id="market-notice" class="sub" role="status" style="margin:16px 0"></div><div id="market-snapshots"></div>
+</section>
+<section class="page" id="page-risk"><div class="page-head"><div><div class="eyebrow">RISK MONITOR</div><h1>风险预警</h1><div class="sub">风险信号需要证据支持；未填写因素显示为未知。</div></div></div><div class="card"><div class="empty">请先在智能定价页面填写已观察到的竞品价格变化、报价日期、成本变化和库存信息，再运行风险筛查。</div></div></section>
+<section class="page" id="page-review"><div class="page-head"><div><div class="eyebrow">BUSINESS REVIEW</div><h1>经营复盘</h1><div class="sub">记录建议价格、实际采用价格和后续经营结果。</div></div></div><div class="card"><div class="empty">当前尚未建立持久化的决策复盘模块。后续接入真实成交与库存记录后，可比较调价前后表现。</div></div></section>
+</main></div></div>
+<nav class="mobile-nav"><button class="active" data-page="overview"><span>▦</span>总览</button><button data-page="products"><span>▣</span>商品</button><button data-page="pricing"><span>✳</span>定价</button><button data-page="market"><span>◎</span>市场</button><button data-page="risk"><span>◇</span>风险</button></nav>
+<dialog id="settings-dialog" class="key-panel"><h2>设置</h2><div class="update-actions"><button id="settings-model" class="btn secondary">模型设置</button><button id="settings-updates" class="btn secondary">更新设置</button><button id="settings-close" class="btn ghost">关闭</button></div></dialog>
+<dialog id="updates-dialog" class="key-panel"><h2>更新设置</h2><p>当前版本 <strong id="update-current">…</strong></p>
+<label class="update-line"><input id="update-automatic" type="checkbox">自动检查并提醒我有新版本</label>
+<p id="update-state" role="status" aria-live="polite"></p><p id="update-notes" class="sub update-notes"></p>
+<div class="update-actions"><button class="btn secondary" id="update-check">检查更新</button><button class="btn" id="update-apply" hidden>在软件内更新</button><button class="btn" id="update-restart" hidden>重启使用新版</button><button class="btn ghost" id="update-close">关闭</button></div></dialog>
+<dialog id="haina-dialog" class="key-panel"><h2>海纳密钥</h2>
+<p class="sub">复制海纳开放平台中 PricePilot 应用的正式 Key。密钥仅在本次运行中使用。</p>
+<label for="haina-key">海纳 API Key</label><input id="haina-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off">
+<p id="haina-error" class="key-error" role="alert"></p><div class="actions"><button id="clear-haina" class="btn ghost">清除密钥</button><button id="close-haina" class="btn ghost">取消</button><button id="save-haina" class="btn">保存</button></div></dialog>
+<dialog id="keys" class="key-panel">
+<h2>模型设置</h2><p class="sub">本地试算可以直接使用。启用 GPT 后，本轮商品信息和最近对话会发送给 OpenAI。验证时会向 OpenAI 发送一条“我卖短袖”的测试消息。密钥仅保留到退出应用。</p>
+<label for="apiKey">OpenAI API Key</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="粘贴新密钥">
+<label for="modelName">模型名称</label><input id="modelName" value="gpt-6.2-sol" spellcheck="false" autocapitalize="off">
+<p id="config-error" class="key-error" role="alert"></p>
+<div class="actions"><button id="offline" class="btn ghost">使用本地模式</button><button id="closeCfg" class="btn ghost">取消</button><button id="applyCfg" class="btn">验证并启用 GPT</button></div>
+</dialog>
+<script>
+let sid=null,busy=false,lastData=null;
+const $=id=>document.getElementById(id);
+function navigate(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('crumb').textContent=({overview:'经营总览',products:'商品管理',pricing:'智能定价',sales:'销售分析',market:'商品比价',risk:'风险预警',review:'经营复盘'})[page]||page;window.scrollTo({top:0,behavior:'smooth'});if(page==='market')loadMarketHistory();}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.goto)));
+let marketRead = 0;
+let marketBusy = false;
+const marketKinds = {product:'商品检索',deal:'好价检索',basic:'商品基础信息'};
+async function marketPost(action, payload) {
+  const res = await fetch('/api/market/'+action, {method:'POST',headers:localHeaders(),body:JSON.stringify(payload)});
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || '读取失败');
+  return data;
+}
+async function refreshMarketKey() {
+  if (!window.pricePilotSession) { $('haina-state').textContent='请在定价AI应用中使用联网比价。';return; }
+  try {
+    const data = await marketPost('status', {});
+    $('haina-state').textContent = data.configured ? '已填写海纳密钥' : '首次联网查询前，请填写海纳密钥。';
+  } catch (e) { $('haina-state').textContent=e.message; }
+}
+function viewOffer(parent, offer) {
+  entry(parent,'scenario-title',offer.title);
+  entry(parent,'quote-amount','¥'+Number(offer.price).toFixed(2)+' · '+offer.price_type);
+  entry(parent,'tiny',[offer.source,offer.shop,offer.brand].filter(Boolean).join('　'));
+  if (offer.page_price != null && offer.price_type==='爆料优惠价') entry(parent,'scenario-line','页面价 ¥'+Number(offer.page_price).toFixed(2));
+  if (offer.conditions) entry(parent,'scenario-line','优惠条件　'+offer.conditions);
+  else if (offer.price_type==='爆料优惠价') entry(parent,'tiny','优惠条件请到原商品页核实。');
+  if (offer.published_at) entry(parent,'tiny','优惠发布时间　'+offer.published_at);
+  if (offer.url) {
+    const details=entry(parent,'quote-link','');
+    const disclosure=document.createElement('details');
+    details.appendChild(disclosure);
+    const summary=document.createElement('summary');summary.textContent='来源链接（可复制）';disclosure.appendChild(summary);
+    const input=document.createElement('textarea');
+    input.readOnly=true;input.rows=2;input.value=offer.url;input.setAttribute('aria-label','商品来源网址');
+    input.onclick=()=>input.select();disclosure.appendChild(input);
+  }
+}
+async function setReference(payload) {
+  if (busy || !sid) return;
+  busy=true;
+  try {
+    const data = await marketPost('reference', {session_id:sid,...payload});
+    render(data);
+    navigate('pricing');
+    $('status').textContent=payload.clear?'已移除参考报价':'已将报价用于当前会话。';
+  } catch(e) { $('market-notice').textContent=e.message; $('status').textContent=e.message; }
+  finally {busy=false;}
+}
+function showSnapshots(snapshots) {
+  const box=$('market-snapshots');
+  box.replaceChildren();
+  for (const snapshot of snapshots) {
+    const section=entry(box,'card market-record','');
+    entry(section,'section-title',snapshot.query+' · '+marketKinds[snapshot.kind]);
+    entry(section,'tiny',snapshot.provider+'　查询于 '+new Date(snapshot.checked_at).toLocaleString('zh-CN'));
+    if (!snapshot.offers.length) entry(section,'muted','本次没有返回可展示的'+(snapshot.kind==='basic'?'型号资料。':'有效报价。'));
+    snapshot.offers.forEach((offer,index)=>{
+      const row=entry(section,'scenario','');
+      if (snapshot.kind==='basic') {
+        entry(row,'scenario-title',offer.title);
+        entry(row,'tiny',offer.brand || '品牌未标注');
+        if (offer.description) entry(row,'scenario-line',offer.description);
+      } else {
+        viewOffer(row,offer);
+        const choose=document.createElement('button');
+        choose.className='btn secondary';choose.textContent='选为当前商品的参考价';
+        choose.onclick=()=>setReference({snapshot_id:snapshot.id,index});
+        row.appendChild(choose);
+      }
+    });
+  }
+}
+async function readMarket(live) {
+  if (marketBusy) return;
+  const query=$('market-query').value.trim();
+  if (live && !query) { $('market-notice').textContent='请先输入商品名或款号。';$('market-query').focus();return; }
+  const ticket=++marketRead;
+  if (!window.pricePilotSession) { $('market-notice').textContent='请在电脑或安卓应用中打开商品比价。'; return; }
+  if (live) {marketBusy=true;$('market-search').disabled=true;$('market-history').disabled=true;}
+  $('market-notice').textContent=live?'正在查询海纳…':'正在读取本机记录…';
+  showSnapshots([]);
+  try {
+    const data=await marketPost(live?'search':'history',{query,kind:$('market-kind').value});
+    if (ticket!==marketRead) return;
+    const snapshots=live?[data.snapshot]:data.snapshots;
+    showSnapshots(snapshots);
+    $('market-notice').textContent=live?'已保存本次查询。请核对商品规格和价格条件。':(snapshots.length?'本机保存的记录，按查询时间排序。':'本机暂无匹配记录。');
+  } catch(e) {if(ticket===marketRead)$('market-notice').textContent=e.message;}
+  finally {if(live){marketBusy=false;$('market-search').disabled=false;$('market-history').disabled=false;}}
+}
+function loadMarketHistory(){refreshMarketKey();readMarket(false);}
+$('market-history-form').onsubmit=e=>{e.preventDefault();readMarket(true);};
+$('market-history').onclick=()=>readMarket(false);
+$('haina-settings').onclick=()=>{$('haina-error').textContent='';$('haina-dialog').showModal();$('haina-key').focus();};
+$('close-haina').onclick=()=>$('haina-dialog').close();
+$('haina-dialog').addEventListener('close',()=>{$('haina-key').value='';});
+async function setMarketKey(clear) {
+  const key=clear?'':$('haina-key').value.trim();
+  if(!clear && !key){$('haina-error').textContent='请粘贴海纳开放平台的完整密钥。';return;}
+  try {await marketPost('key',{key});$('haina-dialog').close();await refreshMarketKey();}
+  catch(e){$('haina-error').textContent=e.message;}
+}
+$('save-haina').onclick=()=>setMarketKey(false);
+$('clear-haina').onclick=()=>setMarketKey(true);
+$('clear-ref').onclick=()=>setReference({clear:true});
+function bubble(text,who){const d=document.createElement('div');d.className='bubble '+who;d.textContent=text;$('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;}
+const welcome = $('chat').textContent.trim();
+const memoryKey = 'pricepilot-agent-session-v1';
+function localHeaders(){
+  const h={'Content-Type':'application/json'};
+  if(window.pricePilotSession)h.Authorization='Bearer '+window.pricePilotSession;
+  return h;
+}
+$('configure').hidden=!window.pricePilotSession || !!window.pricePilotWindowsUpdates;
+$('configure').onclick=()=>{$('config-error').textContent='';$('keys').showModal();$('apiKey').focus();};
+$('closeCfg').onclick=()=>$('keys').close();
+$('keys').addEventListener('close',()=>{$('apiKey').value='';});
+async function configure(offline){
+  const key=offline?'':$('apiKey').value.trim();
+  if(!offline && !key){$('config-error').textContent='请填写新密钥';return;}
+  $('applyCfg').disabled=$('offline').disabled=true;
+  try{
+    $('config-error').textContent=offline?'':'正在验证这把 Key 能否调用所选模型…';
+    const res=await fetch('/api/model',{method:'POST',headers:localHeaders(),body:JSON.stringify({key,verify:!offline,model:$('modelName').value.trim()||'gpt-6.2-sol'})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'设置失败');
+    $('keys').close();
+    await call('','resume');
+  }catch(err){$('config-error').textContent=err.message;}
+  finally{$('applyCfg').disabled=$('offline').disabled=false;}
+}
+$('applyCfg').onclick=()=>configure(false);
+$('offline').onclick=()=>configure(true);
+const fieldNames = {name:'商品', unit_cost:'每件进货成本（元）', quantity:'进货件数', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
+function entry(parent, cls, content) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = content;
+  parent.appendChild(el);
+  return el;
+}
+function render(data) {
+  const p = data.state.product || {};
+  const ref=data.state.market_reference, refBox=$('market-ref');
+  refBox.replaceChildren();
+  $('clear-ref').hidden=!ref;
+  if(ref){
+    viewOffer(refBox,ref);
+    entry(refBox,'tiny','店主选择的参考商品 · '+new Date(ref.checked_at).toLocaleString('zh-CN'));
+    const price=data.report?.recommendation?.price;
+    if(price!=null) {
+      const gap=Number((price-ref.price).toFixed(2));
+      entry(refBox,'scenario-title',gap===0?'建议价与参考报价相同':'建议价比参考报价'+(gap>0?'高':'低')+' ¥'+Math.abs(gap).toFixed(2));
+    }
+  } else refBox.textContent='尚未选择报价';
+  if (!$('market-query').value.trim() && p.name) $('market-query').value=[p.brand,p.name,p.style_code].filter(Boolean).join(' ');
+  const fields = Object.entries(fieldNames).filter(([k])=>p[k]!=null);
+  for (const id of ['profile','product-details']) {
+    const box = $(id);
+    box.replaceChildren();
+    if (!fields.length) box.textContent = '等待输入商品信息';
+    for (const [k,label] of fields) {
+      let value = Array.isArray(p[k]) ? p[k].join(' / ') : p[k];
+      if(k==='goal') value = value==='orders' ? '先试成交' : '优先单件贡献';
+      const line=entry(box,'field-row','');
+      entry(line,'',label);
+      entry(line,'',value);
+    }
+  }
+  const unknown=(p.unknown_fields||[]).map(k=>fieldNames[k]||k);
+  $('product-quality').textContent = '从店主消息录入 '+fields.length+' 项'+(unknown.length?'。明确未知：'+unknown.join('、'):'。');
+  $('kpi-products').textContent=p.name?'1':'—';
+  $('kpi-cost').textContent=p.unit_cost!=null && p.other_variable_cost!=null ? '¥'+(p.unit_cost+p.other_variable_cost).toFixed(2):'—';
+  const r=data.report, box=$('report');
+  box.replaceChildren();
+  $('model-state').textContent=data.model_status;
+  $('overview-product').textContent=p.name||'等待录入';
+  $('kpi-price').textContent='—';
+  $('kpi-risk').textContent='待评估';
+  if(!r){box.textContent='补齐必要信息后生成';return;}
+  if(r.parameters){
+    entry(box,'section-title','参数与假设');
+    const names={known:'已提供',unknown:'未知',pending:'待确认',defaulted:'已同意默认值',not_applicable:'不适用'};
+    for(const [key,slot] of Object.entries(r.parameters)){
+      if(slot.status==='known' && !['fixed_cost_per_unit','unit_cost','other_variable_cost','fee_rate_pct','min_unit_contribution'].includes(key))continue;
+      const value=slot.value==null?'':(' · '+slot.value+(key==='fee_rate_pct'?'%':(['unit_cost','other_variable_cost','fixed_cost_per_unit','min_unit_contribution'].includes(key)?' 元/件':'')));
+      entry(box,'scenario-line',slot.label+'　'+names[slot.status]+(slot.reason==='skipped'?'（已跳过）':'')+value);
+    }
+    for(const assumption of r.assumptions||[])entry(box,'tiny','试算假设 · '+assumption);
+  }
+  if(r.kind==='conditional'){
+    entry(box,'section-title','基础定价报告');
+    entry(box,'',r.recommendation.basis);
+    if(r.sensitivity.length){
+      entry(box,'section-title','候选价测算');
+      for(const row of r.sensitivity){
+        entry(box,'scenario-line','¥'+row.price+' · '+(row.illustrative?'示例抽成 ':'抽成 ')+row.fee_pct+'% → '+row.expression);
+        if(row.after_fixed_cost_per_unit!=null)entry(box,'tiny','分摊固定开支后剩余 ¥'+row.after_fixed_cost_per_unit.toFixed(2));
+      }
+    }else entry(box,'tiny',r.formula);
+    entry(box,'tiny',r.evidence_notice);
+    $('overview-product').textContent=(p.name||'商品')+' · 已生成基础报告';
+    return;
+  }
+  const price = r.recommendation.price;
+  const card=entry(box,'price-callout','');
+  entry(card,'tiny','建议试卖价');
+  const strong=document.createElement('strong');
+  strong.textContent=price==null?(r.simulation.candidate_results.some(row=>row.feasible)?'有多个可试价':'暂无可行档位'):'¥'+price;
+  card.appendChild(strong);
+  entry(card,'tiny',r.recommendation.basis);
+  entry(box,'section-title','贡献底线售价　¥'+r.simulation.price_floor.toFixed(2));
+  for(const row of r.simulation.candidate_results){
+    const section=entry(box,'scenario','');
+    entry(section,'scenario-title','¥'+row.price+'　'+(row.feasible?'达到目标':'未达到目标'));
+    entry(section,'scenario-line','每卖一件留下 ¥'+row.unit_contribution.toFixed(2));
+    if(row.after_fixed_cost_per_unit!=null)entry(section,'tiny','分摊固定开支后剩余 ¥'+row.after_fixed_cost_per_unit.toFixed(2));
+    for(const sc of row.scenarios) entry(section,'scenario-line',sc.name+'情景试算 · 预计售出 '+sc.expected_sales.toFixed(1)+' 件 · 期间贡献 ¥'+sc.contribution_profit.toFixed(2));
+  }
+  if(r.simulation.scenario_notice) entry(box,'tiny',r.simulation.scenario_notice);
+  entry(box,'tiny',r.evidence_notice);
+  $('kpi-price').textContent=strong.textContent;
+  $('kpi-risk').textContent=({high:'较高',medium:'关注'})[r.risks.overall_risk]||'待核验';
+  $('overview-product').textContent=p.name+' · '+strong.textContent+' · 等待店主判断';
+}
+function feedbackBar(turn,index){
+  const bar=document.createElement('div');
+  bar.className='actions';
+  bar.style.marginBottom='12px';
+  if(turn.mode==='gpt' && turn.model) entry(bar,'tiny',turn.model);
+  for(const [value,label] of [['helpful','有帮助'],['missed','没答到']]){
+    const btn=document.createElement('button');
+    btn.className='btn ghost';
+    btn.type='button';
+    btn.textContent=(turn.feedback===value?'✓ ':'')+label;
+    btn.setAttribute('aria-pressed',String(turn.feedback===value));
+    btn.onclick=async()=>{
+      if(busy)return;
+      await call('','feedback',{turn:index,rating:value});
+      if(value==='missed'){
+        $('message').placeholder='告诉我哪里没答到，比如：我问的是卖几件能付房租。';
+        $('message').focus();
+      }
+    };
+    bar.appendChild(btn);
+  }
+  $('chat').appendChild(bar);
+}
+async function call(message,action='message',extra={}){
+  if(busy)return;
+  busy=true;
+  for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=true;
+  $('status').textContent=action==='message'?'正在理解这一轮…':'读取会话…';
+  try{
+    const res=await fetch('/api/agent/message',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,message,action,extra})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'请求失败');
+    sid=data.session_id;
+    try{localStorage.setItem(memoryKey,sid);}catch{}
+    $('chat').replaceChildren();
+    if(!data.state.history.length)bubble(welcome,'bot');
+    data.state.history.forEach((turn,index)=>{
+      bubble(turn.text,turn.role==='user'?'user':'bot');
+      if(turn.role==='assistant')feedbackBar(turn,index);
+    });
+    $('chat').scrollTop=$('chat').scrollHeight;
+    if(message && $('message').value.trim()===message) $('message').value='';
+    if(action==='reset') $('message').value='';
+    if(action==='reset'||action==='message') $('message').placeholder='描述商品，或直接问你要决定的事情…';
+    render(data);
+    $('status').textContent=action==='feedback'?'这条反馈已保存到本机':action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
+  }catch(e){$('status').textContent='请求失败 · '+e.message;}
+  finally{busy=false;for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=false;}
+}
+$('send').onclick=()=>{const v=$('message').value.trim();if(v)call(v);};
+$('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('send').click();}});
+$('analyze').onclick=()=>call('','analyze');
+$('reset').onclick=()=>call('','reset');
+$('example').onclick=()=>{$('message').value='我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？';$('message').focus();};
+try{sid=localStorage.getItem(memoryKey);}catch{}
+if (window.pricePilotWindowsUpdates) {
+  const settings = $('settings-dialog'), panel = $('updates-dialog');
+  let updateState = null, working = false;
+  $('app-settings').hidden = false;
+  $('app-settings').onclick = () => settings.showModal();
+  $('settings-close').onclick = () => settings.close();
+  $('settings-model').onclick = () => { settings.close(); $('configure').click(); };
+  function showUpdates() {
+    if (settings.open) settings.close();
+    if (!panel.open) panel.showModal();
+  }
+  $('settings-updates').onclick = showUpdates;
+  $('update-notice').onclick = showUpdates;
+  $('update-close').onclick = () => panel.close();
+  function draw(v) {
+    updateState = v;
+    $('update-current').textContent = v.current;
+    $('update-automatic').checked = v.automatic;
+    $('update-state').textContent = v.staged ? '版本 '+v.staged+' 已准备好，重启后生效。'
+      : v.available ? '发现新版本 '+v.available : v.checked ? '已是最新版本' : '尚未检查更新';
+    $('update-notes').textContent = v.notes;
+    $('update-apply').hidden = !v.available || !!v.staged;
+    $('update-restart').hidden = !v.staged;
+    $('update-notice').textContent = v.staged ? '新版已准备好' : '发现新版 '+(v.available || '');
+    $('update-notice').hidden = !(v.staged || v.available);
+  }
+  async function updateAction(action, args = {}) {
+    if (working) return;
+    working = true;
+    const controls = ['update-check','update-apply','update-restart','update-automatic'];
+    controls.forEach(id => $(id).disabled = true);
+    if (action === 'apply') $('update-state').textContent = '正在下载并校验更新…';
+    if (action === 'check') $('update-state').textContent = '正在检查…';
+    try {
+      const response = await fetch('/api/update/'+action, {method:'POST',headers:localHeaders(),body:JSON.stringify(args)});
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || '更新服务暂时不可用');
+      draw(result);
+      if (action === 'restart') $('update-state').textContent = '正在重新打开定价AI…';
+    } catch (error) {
+      if (updateState) draw(updateState);
+      $('update-state').textContent = error.message;
+    } finally {
+      controls.forEach(id => $(id).disabled = false);
+      working = false;
+    }
+  }
+  $('update-check').onclick = () => updateAction('check');
+  $('update-apply').onclick = () => updateAction('apply');
+  $('update-restart').onclick = () => updateAction('restart');
+  $('update-automatic').onchange = () => updateAction('preferences', {automatic:$('update-automatic').checked});
+  async function autoCheck() {
+    if (updateState && updateState.automatic && !updateState.staged) await updateAction('check');
+  }
+  updateAction('status').then(autoCheck);
+  setInterval(autoCheck, 30 * 60 * 1000);
+}
+navigate('pricing');
+call('','resume');
+</script></body></html>

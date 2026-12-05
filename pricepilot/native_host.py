@@ -1,0 +1,203 @@
+"""Private loopback service shared by the Windows and Android application windows."""
+import hmac
+import json
+import os
+import time
+import re
+import secrets
+import sqlite3
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from backend import agent_orchestrator as agent
+from backend import gpt_dialogue, haina
+from backend.price_history import PriceHistory
+
+MODEL = gpt_dialogue.MODEL
+_active = None
+_lifecycle = threading.Lock()
+
+
+class Device:
+    def __init__(self, data_dir, html, updates=None):
+        self.updates = updates
+        self.directory = Path(data_dir)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        agent.DB_PATH = self.directory / "agent_sessions.sqlite3"
+        self.database = agent.DB_PATH
+        self.price_history = PriceHistory(self.database)
+        self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
+        self.market_lock = threading.Lock()
+        self.last_lookup = 0.0
+        self.lock = threading.Lock()
+        self.key = ""
+        self.model = MODEL
+        self.verified_model = None
+        self.secret = secrets.token_urlsafe(32)
+        self.page = html
+        with sqlite3.connect(self.database) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS last_opened (slot INTEGER PRIMARY KEY, session_id TEXT)")
+        self.original_settings = gpt_dialogue.settings
+        gpt_dialogue.settings = self.settings
+
+    def settings(self):
+        return self.key, self.model, "https://api.openai.com/v1"
+
+    def market_request(self, path, payload):
+        if path == "/api/market/status":
+            return {"configured": bool(self.market_key)}
+        if path == "/api/market/key":
+            key = payload.get("key")
+            if not isinstance(key, str) or len(key) > 1024 or (key and not re.fullmatch(r"[!-~]+", key)):
+                raise ValueError("海纳密钥不能含有空格或换行")
+            with self.market_lock:
+                self.market_key = key
+            return {"configured": bool(key)}
+        query = payload.get("query", "")
+        if not isinstance(query, str) or len(query) > 160:
+            raise ValueError("请输入 160 字以内的商品名称或款号")
+        query = query.strip()
+        if path == "/api/market/history":
+            return {"snapshots": self.price_history.recent(haina.PROVIDER, query or None)}
+        if path != "/api/market/search":
+            raise KeyError(path)
+        if not query:
+            raise ValueError("请先输入商品名称或款号")
+        kind = payload.get("kind", "product")
+        if not isinstance(kind, str) or kind not in haina.PATHS:
+            raise ValueError("请选择有效的海纳接口")
+        with self.market_lock:
+            now = time.monotonic()
+            if now - self.last_lookup < 0.21:
+                raise ValueError("查询过于频繁，请稍后再试")
+            self.last_lookup = now
+            key = self.market_key
+        offers = haina.lookup(key, query, kind)
+        return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
+
+    def handle(self, path, payload):
+        if path.startswith("/api/update/") and self.updates is not None:
+            return self.updates.handle(path.removeprefix("/api/update/"), payload)
+        if path.startswith("/api/market/") and path != "/api/market/reference":
+            return self.market_request(path, payload)
+        with self.lock:
+            if path == "/api/market/reference":
+                sid = payload.get("session_id")
+                ref = None
+                if payload.get("clear") is not True:
+                    snapshot_id, index = payload.get("snapshot_id"), payload.get("index")
+                    if type(snapshot_id) is not int or type(index) is not int:
+                        raise ValueError("请选择知识库中已有的报价")
+                    ref = self.price_history.reference(snapshot_id, index)
+                return agent.set_market_reference(sid, ref)
+            if path == "/api/model":
+                key, model = payload.get("key"), payload.get("model", MODEL)
+                if not isinstance(key,str) or len(key)>1024 or not key.isascii() and key:
+                    raise ValueError("请输入有效的 API Key")
+                if key and (not key.isprintable() or any(ch.isspace() for ch in key)):
+                    raise ValueError("密钥中包含空格或换行")
+                if not isinstance(model,str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}",model):
+                    raise ValueError("请检查模型名称")
+                observed = None
+                if key and payload.get("verify") is True:
+                    *_, observed = gpt_dialogue.request_tool({}, [], "我卖短袖。", (key,model,self.settings()[2]))
+                self.key, self.model, self.verified_model = key, model, observed
+                return {"configured":bool(key), "model":model, "verified_model":observed}
+            if path != "/api/agent/message":
+                raise KeyError(path)
+            action = payload.get("action","message")
+            sid = payload.get("session_id")
+            if action=="resume" and not sid:
+                with sqlite3.connect(self.database) as db:
+                    row=db.execute("SELECT session_id FROM last_opened WHERE slot=1").fetchone()
+                sid=row[0] if row else None
+            result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"))
+            if action in ("resume","feedback","reset") and self.verified_model:
+                result["model_status"] = f"连接已验证 · {self.verified_model}（本次运行）"
+            with sqlite3.connect(self.database) as db:
+                db.execute("INSERT OR REPLACE INTO last_opened VALUES(1,?)",(result["session_id"],))
+            return result
+
+
+class LocalHandler(BaseHTTPRequestHandler):
+    def log_message(self,*_):
+        pass
+
+    def reply(self, status, body, mime="application/json; charset=utf-8", policy=None):
+        raw = body.encode("utf-8") if isinstance(body,str) else json.dumps(body,ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type",mime)
+        self.send_header("Content-Length",str(len(raw)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("X-Frame-Options","DENY")
+        if policy:
+            self.send_header("Content-Security-Policy",policy)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        device = self.server.device
+        path = urlsplit(self.path).path
+        if self.headers.get("Host") != self.server.authority or not hmac.compare_digest(path,"/open/"+device.secret):
+            return self.reply(404,{"error":"请从定价AI打开"})
+        nonce = secrets.token_urlsafe(18)
+        script = '<script nonce="'+nonce+'">window.pricePilotSession='+json.dumps(device.secret)+';window.pricePilotWindowsUpdates='+json.dumps(device.updates is not None)+';</script>'
+        page = device.page.replace("<script>",'<script nonce="'+nonce+'">').replace("</head>",script+"</head>",1)
+        policy = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        self.reply(200,page,"text/html; charset=utf-8",policy)
+
+    def do_POST(self):
+        origin=self.headers.get("Origin")
+        token=self.headers.get("Authorization","")
+        if (self.headers.get("Host")!=self.server.authority or (origin and origin!="http://"+self.server.authority)
+                or not hmac.compare_digest(token,"Bearer "+self.server.device.secret)):
+            return self.reply(403,{"error":"请从定价AI应用中操作"})
+        try:
+            size=int(self.headers.get("Content-Length",0))
+            if self.headers.get_content_type()!="application/json" or not 0<size<=65536:
+                raise ValueError("消息格式或长度无效")
+            payload=json.loads(self.rfile.read(size))
+            if not isinstance(payload,dict):
+                raise ValueError("请求格式无效")
+            self.reply(200,self.server.device.handle(urlsplit(self.path).path,payload))
+        except (haina.HainaError, gpt_dialogue.ProviderError) as exc:
+            self.reply(502,{"error":str(exc)})
+        except KeyError:
+            self.reply(404,{"error":"未知功能"})
+        except (TypeError,ValueError) as exc:
+            self.reply(400,{"error":str(exc)})
+        except Exception:
+            self.reply(500,{"error":"本机处理失败，请重新打开应用。"})
+
+
+def start(data_dir, page, updates=None):
+    global _active
+    with _lifecycle:
+        if not _active:
+            server=ThreadingHTTPServer(("127.0.0.1",0),LocalHandler)
+            try:
+                server.device=Device(data_dir,page,updates)
+                server.authority=f"127.0.0.1:{server.server_port}"
+                threading.Thread(target=server.serve_forever,daemon=True).start()
+                _active=server
+            except Exception:
+                server.server_close()
+                raise
+        return "http://"+_active.authority+"/open/"+_active.device.secret
+
+
+def stop():
+    global _active
+    with _lifecycle:
+        if _active:
+            _active.shutdown()
+            _active.server_close()
+            with _active.device.lock:
+                _active.device.key=""
+                _active.device.market_key=""
+                gpt_dialogue.settings=_active.device.original_settings
+            _active=None
