@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina, research_activity as activity
 from backend.market_knowledge import Knowledge
-from backend import capture_scan, team_contract, decisions, photo_proof
+from backend import capture_scan, team_contract, team_cost, decisions, photo_proof
 from backend.price_poll import Polls
 from backend.guest_survey import GuestSurvey
 from backend.app_trials import AppTrials
@@ -135,11 +135,17 @@ class Device:
         if path.startswith("/api/market/") and path != "/api/market/reference":
             return self.market_request(path, payload)
         with self.lock:
-            if path.startswith("/api/poll/") or path=="/api/intake/proof":
+            if path.startswith("/api/poll/") or path in ("/api/intake/proof","/api/team/export"):
                 sid=payload.get("session_id")
                 if not isinstance(sid,str) or not re.fullmatch("[a-zA-Z0-9_-]{1,100}",sid):
                     raise ValueError("请先打开商品会话")
                 product=agent.load_session(sid).get("product",{})
+                if path=="/api/team/export":
+                    with sqlite3.connect(self.database) as db:
+                        if not db.execute("SELECT name FROM sqlite_master WHERE name='team_originals'").fetchone():
+                            raise ValueError("请先导入并确认商品成本")
+                        row = db.execute("SELECT payload FROM team_originals WHERE session_id=?",(sid,)).fetchone()
+                    return team_cost.handoff(json.loads(row[0]) if row else None, agent.load_session(sid))
                 if path=="/api/intake/proof":
                     with sqlite3.connect(self.database) as db:
                         return {"image":photo_proof.read(db,sid,payload.get("id"))}
