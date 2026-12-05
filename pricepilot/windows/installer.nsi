@@ -1,4 +1,13 @@
 Unicode true
+!ifndef APPVERSION
+!searchparse /file "../VERSION" "" APPVERSION
+!endif
+VIProductVersion "${APPVERSION}.0"
+VIAddVersionKey /LANG=2052 "ProductName" "定价AI"
+VIAddVersionKey /LANG=2052 "ProductVersion" "${APPVERSION}"
+VIAddVersionKey /LANG=2052 "FileDescription" "定价AI Windows x64 安装程序"
+VIAddVersionKey /LANG=2052 "FileVersion" "${APPVERSION}"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "PricePilot 团队"
 Name "定价AI"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\PricePilot"
@@ -21,7 +30,7 @@ Section
   CreateShortcut "$DESKTOP\定价AI.lnk" "$INSTDIR\PricePilot.exe"
   CreateShortcut "$SMPROGRAMS\定价AI.lnk" "$INSTDIR\PricePilot.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayName" "定价AI"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayVersion" "1.6.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayVersion" "${APPVERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayIcon" "$INSTDIR\PricePilot.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
