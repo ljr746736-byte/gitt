@@ -15,7 +15,9 @@ from urllib.parse import urlsplit
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina, research_activity as activity
 from backend.market_knowledge import Knowledge
-from backend import capture_scan, team_contract, decisions
+from backend import capture_scan, team_contract, decisions, photo_proof
+from backend.price_poll import Polls
+from backend.guest_survey import GuestSurvey
 from backend.app_trials import AppTrials
 from backend.price_history import PriceHistory
 
@@ -32,6 +34,8 @@ class Device:
         agent.DB_PATH = self.directory / "agent_sessions.sqlite3"
         self.database = agent.DB_PATH
         self.price_history = PriceHistory(self.database)
+        self.polls = Polls(self.database)
+        self.guest = GuestSurvey(self.polls)
         self.knowledge = Knowledge(self.database)
         self.app_trials = AppTrials(self.database)
         self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
@@ -131,6 +135,38 @@ class Device:
         if path.startswith("/api/market/") and path != "/api/market/reference":
             return self.market_request(path, payload)
         with self.lock:
+            if path.startswith("/api/poll/") or path=="/api/intake/proof":
+                sid=payload.get("session_id")
+                if not isinstance(sid,str) or not re.fullmatch("[a-zA-Z0-9_-]{1,100}",sid):
+                    raise ValueError("请先打开商品会话")
+                product=agent.load_session(sid).get("product",{})
+                if path=="/api/intake/proof":
+                    with sqlite3.connect(self.database) as db:
+                        return {"image":photo_proof.read(db,sid,payload.get("id"))}
+                if path=="/api/poll/create":
+                    self.polls.create(sid,product,payload.get("prices"))
+                current=self.polls.summary(sid,product)
+                if path in ("/api/poll/current","/api/poll/create"):
+                    return {"poll":current}
+                if not current or not current["open"] or payload.get("id")!=current["id"]:
+                    raise ValueError("调查已结束或已切换商品")
+                key=current["id"]
+                if path=="/api/poll/end":
+                    self.polls.end(sid,key)
+                    if self.guest.key==key:
+                        self.guest.stop()
+                elif path=="/api/poll/share":
+                    return {"url":self.guest.start(key)}
+                elif path=="/api/poll/next":
+                    ticket=payload.get("ticket","")
+                    if not isinstance(ticket,str) or not re.fullmatch("[a-zA-Z0-9-]{36}",ticket):
+                        raise ValueError("本次答题编号无效")
+                    return self.polls.ballot(key,ticket)
+                elif path=="/api/poll/vote":
+                    self.polls.vote(key,payload.get("ticket"),payload.get("yes"))
+                else:
+                    raise KeyError(path)
+                return {"poll":self.polls.summary(sid,product)}
             if path == "/api/market/reference":
                 sid = payload.get("session_id")
                 ref = None
@@ -237,12 +273,14 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.reply(403,{"error":"请从定价AI应用中操作"})
         try:
             size=int(self.headers.get("Content-Length",0))
-            if self.headers.get_content_type()!="application/json" or not 0<size<=(6400000 if urlsplit(self.path).path=="/api/intake/scan" else 65536):
+            if self.headers.get_content_type()!="application/json" or not 0<size<=(6400000 if urlsplit(self.path).path in ("/api/intake/scan","/api/agent/message") else 520000 if urlsplit(self.path).path=="/api/team/preview" else 65536):
                 raise ValueError("消息格式或长度无效")
             payload=json.loads(self.rfile.read(size))
             if not isinstance(payload,dict):
                 raise ValueError("请求格式无效")
             path=urlsplit(self.path).path
+            if size>65536 and path=="/api/agent/message" and payload.get("action") not in ("contract","capture"):
+                raise ValueError("消息过长")
             if path=="/api/agent/message" and payload.get("action","message")=="message" and self.headers.get("Accept")=="application/x-ndjson":
                 return self.stream_message(path,payload)
             self.reply(200,self.server.device.handle(path,payload))
@@ -279,6 +317,7 @@ def stop():
             _active.shutdown()
             _active.server_close()
             with _active.device.lock:
+                _active.device.guest.stop()
                 _active.device.key=""
                 _active.device.market_key=""
                 gpt_dialogue.settings=_active.device.original_settings
