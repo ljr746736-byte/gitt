@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import field_evidence
+from backend import field_evidence, team_contract, sales_questions
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -193,18 +193,26 @@ def _turn(sid, text, action, extra):
     history = state.setdefault("history", [])
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
+    business = sales_questions.parse(text) if action == "message" else None
+    if business:
+        # Extract other explicit facts but keep scenario and survey numbers outside the product record.
+        pieces = re.split(r"[，,。；;！？?!]",facts)
+        facts = "，".join(p for p in pieces if re.search(r"进价|进货成本|包装|手续费|抽成|至少.{0,2}留",p)
+                        and not sales_questions.VOLUME_PAIR.search(p))
     if action=="analyze" or analyze:
         state["analysis_requested"]=True
         if active and ledger[active]["status"]=="pending" and active not in choices and not facts:
             choices[active]=("unknown","skipped",text or "运行分析")
     pending = [active] if active and not choices and not analyze else []
     focus, guidance, actual_model = None, "", None
-    mode, status = "rules", initial
+    mode, status = "rules", ("本轮由本机处理 · 已配置 "+model if key else initial)
     evidence = state.get("field_evidence", {})
     label = ""
-    if action in ("capture","observation","remove_observation"):
+    if action in ("capture","contract","observation","remove_observation"):
         evidence = state.setdefault("field_evidence",{})
-        if action=="capture":
+        if action=="contract":
+            label=team_contract.confirm(product,evidence,extra)
+        elif action=="capture":
             label=field_evidence.capture(product,evidence,extra)
         elif action=="observation":
             label=field_evidence.observation(evidence,extra)
@@ -268,7 +276,7 @@ def _turn(sid, text, action, extra):
     inputs=field_evidence.candidates(inputs,evidence)
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=state.get("analysis_requested",False) or action in ("capture","observation","remove_observation","refresh_evidence")
+    force=bool(business) or state.get("analysis_requested",False) or action in ("capture","contract","observation","remove_observation","refresh_evidence")
     report=None
     if exact:
         report=store.report(inputs,extra)
@@ -279,6 +287,10 @@ def _turn(sid, text, action, extra):
     if report:
         dialogue_report.annotate(report,ledger)
         field_evidence.apply(report,evidence,inputs)
+        if "team_import" in evidence:
+            report["team_import"] = evidence["team_import"]
+            if evidence["team_import"]["is_simulated"]:
+                report["evidence_notice"] = "使用模拟商品资料，仅供演示。" + report.get("evidence_notice", "")
 
     if re.search(r"房租|租金|保本件数",facts): focus="rent"
     elif re.search(r"调价|降价|试穿",facts): focus="adjust"
@@ -348,6 +360,12 @@ def _turn(sid, text, action, extra):
             comparison += ("，与建议价相同" if difference == 0 else
                            f"，建议试卖价比它{'高' if difference > 0 else '低'} {abs(difference):g} 元")
         reply += "\n" + comparison + "。请核对规格和优惠条件。"
+    if business and report:
+        response = sales_questions.evaluate(business, inputs, block)
+        report["business_answer"] = response
+        reply = response["text"]
+        if not actual_model:
+            status = "本轮由本机核算 · 店主提供的销量与付款信息"
     if label:
         history.append({"role":"user","text":label,"at":_now()})
     if text:
@@ -362,7 +380,7 @@ def _turn(sid, text, action, extra):
 
 
 def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None) -> dict:
-    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","observation","remove_observation"):
+    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","observation","remove_observation"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
         raise ValueError("请输入 1 至 6000 个字符")

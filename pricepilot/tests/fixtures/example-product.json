@@ -1,0 +1,4 @@
+{
+  "Product": {"product_id":"demo-shirt-01","name":"短袖","style_code":"DEMO-01","data_source":"simulated","is_simulated":true},
+  "CostRecord": [{"cost_record_id":"demo-cost-01","product_id":"demo-shirt-01","currency":"CNY","quantity_unit":"件","quantity":20,"unit_purchase_cost":12,"freight_total":20,"packaging_per_unit":1,"other_variable_cost_per_unit":0,"fee_rate":0.05,"source_ref":"模拟进货单","verification_status":"unverified","is_simulated":true}]
+}

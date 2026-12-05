@@ -23,7 +23,13 @@ FIELDS = {
     "reference_price":"商品现有实际标价（人民币元）",
     "tryons":"本次观察中试穿的人数", "purchases":"同批观察中的成交人数，明确零成交可填0",
 }
-MODEL = "gpt-6.2-sol"
+MODEL = "gpt-6.2-astra"
+
+def reasoning_options(model):
+    if model == MODEL or model.startswith(MODEL + "-"):
+        return {"reasoning": {"mode": "pro", "effort": "max"}}
+    return {}
+
 FOCUSES = ("price", "coupon", "rent", "adjust", "market", "method", "clarify")
 TOOL = {"type":"function", "name":"evaluate_store_prices", "strict":True,
     "description":"提取本轮明确事实、识别店主需要的答案。金额由本机计算。",
@@ -65,10 +71,11 @@ def request_tool(product, history, text, credentials=None):
     messages.append({"role":"user","content":text})
     body = {"model":model,"input":messages,"tools":[TOOL],"tool_choice":{"type":"function","name":TOOL["name"]},
             "parallel_tool_calls":False,"store":False}
+    body.update(reasoning_options(model))
     request = Request(base + "/responses", data=json.dumps(body).encode(),
                       headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
-        with urlopen(request,timeout=32) as response:
+        with urlopen(request,timeout=240 if "reasoning" in body else 32) as response:
             data = json.load(response)
     except HTTPError as exc:
         reason = {400:"请核对模型是否支持 Responses 和函数调用",401:"Key 无效",403:"账号没有访问权限",

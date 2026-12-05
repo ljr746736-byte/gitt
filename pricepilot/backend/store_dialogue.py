@@ -3,6 +3,7 @@ import math
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from backend.pricing_engine import CostStructure, unit_economics
 from backend.price_scenarios import simulate_price_scenarios
 from backend.pricing_risks import assess_pricing_risks
 from backend.gpt_dialogue import FIELDS
@@ -26,7 +27,7 @@ def normalize(s):
                 total += (current or 1) * {"十":10,"百":100,"千":1000}[ch]
                 current = 0
         return str(total + current)
-    return re.sub(r"[零一二两三四五六七八九十百千]+(?=块|元|美元|还是|[?？]|收)", digits, s)
+    return re.sub(r"[零一二两三四五六七八九十百千]+(?=块|元|美元|还是|或|件|[?？]|收)", digits, s)
 
 def assign(p,key,value,source,quote):
     if key not in FIELDS: return
@@ -59,10 +60,10 @@ def local_changes(text,product,pending):
     patterns={
         "fixed_cost_per_unit":r"(?:每件|单件)?固定(?:成本|开支|费用)(?:分摊)?(?:每件|单件)?\s*(?:为|是|改为)?\s*"+NUM,
         "name":r"(背心|吊带衫|连衣裙|短袖|牛仔裤|防晒衣)",
-        "fee_rate_pct":r"(?:抽成|渠道费率|平台费率|费率|手续费率)\s*(?:改为|改成|为|是)?\s*"+NUM+r"\s*[%％]?",
-        "min_unit_contribution":r"(?:至少想剩|至少留|想留|只留|要留|最低贡献|每件留|贡献目标)\s*(?:下|改成|改为|是|为)?\s*"+NUM,
+        "fee_rate_pct":r"(?:抽成|(?:平台|渠道)(?:按售价|按成交价)?抽(?:取)?|渠道费率|平台费率|费率|手续费率)\s*(?:改为|改成|为|是)?\s*"+NUM+r"\s*[%％]?",
+        "min_unit_contribution":r"(?:至少想剩|至少(?:要)?留|想留|只留|要留|最低贡献|每件留|贡献目标)\s*(?:下|改成|改为|是|为)?\s*"+NUM,
         "unit_cost":r"(?:进货(?:价|成本)?|拿货价?|进价|单件进货成本)\s*(?:改成|改为|为|是)?\s*"+NUM+r"(?![\d.]|\s*件)",
-        "other_variable_cost":r"(?:打包寄出|包装和运费|包装运费|包装费?|其他费用|其他成本|其他变动成本)\s*(?:一共|改为|改成|为|是)?\s*"+NUM,
+        "other_variable_cost":r"(?:打包寄出|包装(?:费)?(?:和|与|加|、)?运费|运费(?:和|与|加|、)包装(?:费)?|包装费?|其他费用|其他成本|其他变动成本)\s*(?:合计|总共|共计|一共|改为|改成|为|是)?\s*"+NUM,
     }
     for key,pattern in patterns.items():
         m=re.search(pattern,s)
@@ -74,7 +75,7 @@ def local_changes(text,product,pending):
     if pack and freight:
         total = Decimal(pack[1]) + Decimal(freight[1])
         assign(product,"other_variable_cost",total,"user_input",s)
-    m=re.search(NUM+r"\s*(?:元|块)?\s*(?:还是|或者|对比|和)\s*"+NUM+r"\s*(?:元|块)?",s)
+    m=re.search(NUM+r"\s*(?:元|块)?\s*(?:还是|或(?:者)?|对比|和)\s*"+NUM+r"\s*(?:元|块)?",s)
     if m:
         assign(product,"candidate_prices",m[1]+","+m[2],"user_input",m[0])
     else:
@@ -111,7 +112,17 @@ def cost_after_discounts(p):
     return cost
 
 def contribution(p,price):
-    return Decimal(str(price)) * (1 - Decimal(str(p["fee_rate_pct"])) / 100) - cost_after_discounts(p)
+    coupon = p.get("coupon", {})
+    rate = Decimal(str(p["fee_rate_pct"])) / 100
+    costs = CostStructure(unit_cogs=p["unit_cost"],
+                          other_variable_cost_per_unit=p["other_variable_cost"] + merchant_share(coupon),
+                          percentage_fee_rate=float(rate))
+    result = unit_economics(price, costs)
+    value = Decimal(str(result["unit_contribution"]))
+    # Team engine charges on gross. Net-basis platform coupons reduce that fee.
+    if coupon.get("basis") == "net":
+        value += Decimal(str(coupon.get("amount", 0))) * rate
+    return value
 
 def report(p,extra):
     supplied=p.get("candidate_prices",[])
@@ -126,7 +137,7 @@ def report(p,extra):
     candidates=supplied or [float(trial)]
     rows=[]
     for price in candidates:
-        left=float(round(Decimal(str(price)) * retained - cost, 4))
+        left=float(round(contribution(p, price), 4))
         rows.append({"price":price,"unit_contribution":left,"feasible":price>=floor and left>0,"scenarios":[]})
     ok=[row["price"] for row in rows if row["feasible"]]
     chosen=(min(ok) if p.get("goal")=="orders" else max(ok)) if ok else None
@@ -152,7 +163,7 @@ def report(p,extra):
         simulation.update({k:v for k,v in sim.items() if k not in {"candidate_results","price_floor"}})
     return {"product":p,"recommendation":{"price":chosen,"basis":basis},"simulation":simulation,
             "risks":assess_pricing_risks(extra.get("risk_inputs",{})),"human_approval_required":True,
-            "auto_execute":False,"evidence_notice":"单件贡献未扣店铺固定开支。销量情景仅供试算，不能证明实际销量。"}
+            "auto_execute":False,"calculation_tool":"backend.pricing_engine.unit_economics","evidence_notice":"单件贡献未扣店铺固定开支。销量情景仅供试算，不能证明实际销量。"}
 
 def summary(r):
     result=r["recommendation"]

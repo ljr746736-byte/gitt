@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina
-from backend import capture_scan
+from backend import capture_scan, team_contract, decisions
 from backend.app_trials import AppTrials
 from backend.price_history import PriceHistory
 
@@ -81,6 +81,8 @@ class Device:
         return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
 
     def handle(self, path, payload):
+        if path == "/api/team/preview":
+            return team_contract.preview(payload.get("payload"), payload.get("index", 0))
         if path == "/api/app-trials/record":
             return self.app_trials.record(payload)
         if path == "/api/app-trials/summary":
@@ -116,6 +118,14 @@ class Device:
                     *_, observed = gpt_dialogue.request_tool({}, [], "我卖短袖。", (key,model,self.settings()[2]))
                 self.key, self.model, self.verified_model = key, model, observed
                 return {"configured":bool(key), "model":model, "verified_model":observed}
+            if path == "/api/agent/decision":
+                sid=payload.get("session_id")
+                if not isinstance(sid,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}",sid):
+                    raise ValueError("请先打开定价会话")
+                state=agent.load_session(sid)
+                result=decisions.record(state,payload)
+                agent.save_session(sid,state)
+                return {"decision":decisions.public(result)}
             if path != "/api/agent/message":
                 raise KeyError(path)
             action = payload.get("action","message")
@@ -125,6 +135,9 @@ class Device:
                     row=db.execute("SELECT session_id FROM last_opened WHERE slot=1").fetchone()
                 sid=row[0] if row else None
             result=agent.handle_message(sid,payload.get("message",""),action,payload.get("extra"))
+            result["report_id"]=decisions.report_id(result.get("report"))
+            result["decision"]=decisions.public(decisions.latest(result["state"],result["report_id"]))
+            result["state"].pop("decisions",None)
             if action in ("resume","feedback","reset") and self.verified_model:
                 result["model_status"] = f"连接已验证 · {self.verified_model}（本次运行）"
             with sqlite3.connect(self.database) as db:

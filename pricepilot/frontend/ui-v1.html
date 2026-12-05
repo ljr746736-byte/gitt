@@ -53,7 +53,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="sidebar-foot">定价AI · 门店工作台</div>
 </aside>
 <div class="main">
-<header class="topbar"><div class="crumb">工作空间　/　<span id="crumb">经营总览</span></div><div class="topright"><span class="status"><i class="dot"></i> 本机模式</span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button><button id="configure" class="btn secondary">模型设置</button></div></header>
+<header class="topbar"><div class="crumb">工作空间　/　<span id="crumb">经营总览</span></div><div class="topright"><span class="status"><i class="dot"></i> <span id="model-badge">本机模式</span></span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button><button id="configure" class="btn secondary">模型设置</button></div></header>
 <main class="content">
 <section class="page active" id="page-overview">
 <div class="page-head"><div><div class="eyebrow">BUSINESS OVERVIEW</div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
@@ -86,13 +86,14 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <button type="button" id="quick-save" class="quick-link" hidden>带入当前定价会话 →</button><p id="quick-msg" role="status" hidden></p>
 </section>
 
-<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描或录入商品</button><button class="btn ghost" data-intake="voice">口述录入</button><button class="btn ghost" data-study>询价 / 预约 / 试卖</button><button class="btn ghost" data-goto="market">查相似款价格</button></div>
+<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描或录入商品</button><button class="btn ghost" data-intake="voice">口述录入</button><button class="btn ghost" id="open-team">导入团队商品 JSON</button><button class="btn ghost" data-study>询价 / 预约 / 试卖</button><button class="btn ghost" data-goto="market">查相似款价格</button></div>
 <div class="pricing-layout">
 <section class="card chat-card"><div class="chat-head"><div><b>定价AI</b><div class="tiny"><span id="model-state">正在读取模型配置…</span></div></div><button class="btn ghost" id="reset">新建会话</button></div>
 <div id="chat" class="chat"><div class="bubble bot">我可以帮你算一件衣服卖多少钱。告诉我进货价，或者直接问“这件 T 恤卖 19 还是 29 元？”</div></div>
 <div class="composer"><div class="inputrow"><textarea id="message" placeholder="描述商品、进货成本、数量或回答我的追问…"></textarea><button class="btn" id="send">发送</button></div><div class="actions"><button class="btn secondary" id="example">试试 19 元和 29 元</button><button class="btn secondary" id="analyze">用已有信息分析</button><span class="tiny" id="status">本地会话自动保存</span></div></div></section>
 <aside class="side-stack">
-<div class="card report-card"><h3 id="report-heading" tabindex="-1">定价报告</h3><div id="report" class="muted tiny">录入商品后，会在这里比较各档售价。</div><button class="quick-link" data-goto="feedback">记录这次试用体验</button></div>
+<div class="card report-card"><h3 id="report-heading" tabindex="-1">定价报告</h3><div id="report" class="muted tiny">录入商品后，会在这里比较各档售价。</div><div id="decision-panel" hidden><label>店主决定<select id="decision-price" aria-label="店主决定"></select></label>
+<button type="button" id="save-decision" class="btn secondary">记录决定</button><p id="decision-status" role="status"></p></div><button class="quick-link" data-goto="feedback">记录这次试用体验</button></div>
 <div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
 <div class="card"><h3>定价依据</h3><div id="evidence-result" class="tiny"></div></div>
 <div class="card"><h3>市场参考价</h3><div id="market-ref" class="tiny">尚未选择报价</div><div class="actions"><button class="btn secondary" data-goto="market">查商品报价</button><button class="btn ghost" id="clear-ref" hidden>移除报价</button></div></div>
@@ -130,6 +131,12 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 
 </main></div></div>
 <nav class="mobile-nav"><button class="active" data-page="overview"><span>▦</span>总览</button><button data-page="products"><span>▣</span>商品</button><button data-page="pricing"><span>✳</span>定价</button><button data-page="market"><span>◎</span>市场</button><button data-page="feedback"><span>◌</span>试用反馈</button></nav>
+<dialog id="team-panel" class="key-panel field-panel">
+<div class="field-heading"><h2>导入团队商品</h2><button type="button" class="btn ghost" data-close="team-panel">关闭</button></div>
+<label>选择李书赫服装导出或 V0.3 商品文件<input type="file" id="team-file" accept=".json,application/json"></label>
+<label id="team-select-wrap" hidden>选用哪条采购记录？<select id="team-select"></select></label>
+<p id="team-hint" role="status"></p><pre id="team-preview"></pre>
+<button type="button" id="team-accept" class="btn" disabled>我已核对，带入定价</button></dialog>
 <dialog id="intake-panel" class="key-panel field-panel">
 <form id="intake-form">
 <div class="field-heading"><h2>录入商品资料</h2><button type="button" class="btn ghost" data-close="intake-panel">关闭</button></div>
@@ -173,7 +180,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <dialog id="keys" class="key-panel">
 <h2>模型设置</h2><p class="sub">本地试算可以直接使用。启用 GPT 后，本轮商品信息和最近对话会发送给 OpenAI。验证时会向 OpenAI 发送一条“我卖短袖”的测试消息。密钥仅保留到退出应用。</p>
 <label for="apiKey">OpenAI API Key</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="粘贴新密钥">
-<label for="modelName">模型名称</label><input id="modelName" value="gpt-6.2-sol" spellcheck="false" autocapitalize="off">
+<label for="modelName">模型名称</label><p class="tiny">默认 Astra 请求 Pro 模式、最高推理强度 max。联网请求可能需要几分钟，按账户 API 用量计费。</p><input id="modelName" value="gpt-6.2-astra" spellcheck="false" autocapitalize="off">
 <p id="config-error" class="key-error" role="alert"></p>
 <div class="actions"><button id="offline" class="btn ghost">使用本地模式</button><button id="closeCfg" class="btn ghost">取消</button><button id="applyCfg" class="btn">验证并启用 GPT</button></div>
 </dialog>
@@ -306,7 +313,7 @@ async function configure(offline){
   $('applyCfg').disabled=$('offline').disabled=true;
   try{
     $('config-error').textContent=offline?'':'正在验证这把 Key 能否调用所选模型…';
-    const res=await fetch('/api/model',{method:'POST',headers:localHeaders(),body:JSON.stringify({key,verify:!offline,model:$('modelName').value.trim()||'gpt-6.2-sol'})});
+    const res=await fetch('/api/model',{method:'POST',headers:localHeaders(),body:JSON.stringify({key,verify:!offline,model:$('modelName').value.trim()||'gpt-6.2-astra'})});
     const data=await res.json();
     if(!res.ok)throw Error(data.error||'设置失败');
     $('keys').close();
@@ -324,8 +331,33 @@ function entry(parent, cls, content) {
   parent.appendChild(el);
   return el;
 }
+let shownReport=null;
+function renderDecision(data){
+  shownReport=data.report_id;$('decision-panel').hidden=!shownReport;
+  const select=$('decision-price');select.replaceChildren(new Option('请选择',''));
+  for(const r of data.report?.simulation?.candidate_results||[])if(r.feasible)select.add(new Option('以 '+r.price+' 元试卖',String(r.price)));
+  select.add(new Option('暂缓决定','defer'));
+  const saved=data.decision;
+  if(saved)select.value=saved.outcome==='accept'?String(saved.price):'defer';
+  $('decision-status').textContent=saved?decisionLabel(saved):'仅记录本次决定，渠道售价由店主操作。';
+}
+function decisionLabel(d){return (d.is_simulated?'模拟 · ':'')+(d.outcome==='accept'?'已记录试卖价 ¥'+d.price:'已记录暂缓决定');}
+$('save-decision').onclick=async()=>{
+  const choice=$('decision-price').value,key=shownReport,session=sid;
+  if(!choice||!key||!session){$('decision-status').textContent='请先选择试卖价或暂缓决定。';return;}
+  $('save-decision').disabled=true;
+  try{
+    const res=await fetch('/api/agent/decision',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:session,report_id:key,outcome:choice==='defer'?'defer':'accept',price:choice==='defer'?null:Number(choice)})});
+    const data=await res.json();if(!res.ok)throw Error(data.error||'保存失败');
+    if(key===shownReport&&sid===session)$('decision-status').textContent=decisionLabel(data.decision);
+  }catch(e){if(key===shownReport&&sid===session)$('decision-status').textContent=e.message;}
+  finally{$('save-decision').disabled=false;}
+};
 function render(data) {
+  renderDecision(data);
   showFieldEvidence(data);
+  const imported=data.state.field_evidence?.team_import;
+  if(imported)entry($('evidence-result'),'scenario-line',(imported.is_simulated?'模拟数据 · ':'')+imported.format+' · '+(imported.product_id||'未提供商品编号')+' · 核对时间 '+new Date(imported.confirmed_at).toLocaleString('zh-CN'));
   const p = data.state.product || {};
   const ref=data.state.market_reference, refBox=$('market-ref');
   refBox.replaceChildren();
@@ -362,10 +394,12 @@ function render(data) {
   const r=data.report, box=$('report');
   box.replaceChildren();
   $('model-state').textContent=data.model_status;
+  $('model-badge').textContent=data.mode==='gpt'?'本轮使用 GPT':data.model_status?.startsWith('连接已验证')?'模型已连接':'本机模式';
   $('overview-product').textContent=p.name||'等待录入';
   $('kpi-price').textContent='—';
   $('kpi-risk').textContent='待评估';
   if(!r){box.textContent='先试算或录入商品，这里会显示各档售价的依据。';return;}
+  if(r.business_answer){entry(box,'section-title',r.business_answer.title);entry(box,'scenario-line',r.business_answer.text);}
   const parameters=document.createElement('details');
   parameters.className='ux-details';
   if(r.parameters){
@@ -580,6 +614,47 @@ function showFieldEvidence(data){
   for(const note of result.notes)entry(box,'tiny',note);
 }
 
+let teamPayload=null, teamRevision=0;
+function clearTeam(){
+  teamRevision++;teamPayload=null;$('team-accept').disabled=true;$('team-file').value='';
+  $('team-file').disabled=false;$('team-select').replaceChildren();$('team-select-wrap').hidden=true;
+  $('team-hint').textContent='先预览，再把核对过的字段带入本次会话。';$('team-preview').textContent='';
+}
+$('open-team').onclick=()=>{clearTeam();$('team-panel').showModal();};
+$('team-panel').addEventListener('close',clearTeam);
+async function previewTeam(revision){
+  $('team-accept').disabled=true;$('team-preview').textContent='';
+  const index=Number($('team-select').value||0);
+  const res=await fetch('/api/team/preview',{method:'POST',headers:localHeaders(),body:JSON.stringify({payload:teamPayload,index})});
+  const data=await res.json();if(revision!==teamRevision)return;
+  if(!res.ok)throw Error(data.error||'预览失败');
+  $('team-hint').textContent=(data.trace.is_simulated?'模拟数据 · ':'')+data.trace.format;
+  $('team-preview').textContent=[...Object.entries(data.fields).map(([k,v])=>(fieldNames[k]||k)+'：'+v),...data.notes].join('\n');
+  $('team-accept').disabled=false;
+}
+$('team-file').onchange=async()=>{
+  const file=$('team-file').files[0], revision=++teamRevision;
+  $('team-accept').disabled=true;teamPayload=null;$('team-preview').textContent='';$('team-select').replaceChildren();$('team-select-wrap').hidden=true;
+  if(!file)return;
+  try{
+    if(file.size>58000)throw Error('请选择小于 58 KB 的单个商品 JSON。');
+    const obj=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(revision!==teamRevision)return;
+    teamPayload=obj;const rows=obj?.CostRecord||obj?.cost_records;
+    if(Array.isArray(rows)&&rows.length>1){
+      rows.forEach((r,i)=>$('team-select').add(new Option(String(r?.cost_record_id||('第 '+(i+1)+' 条')),String(i))));
+      $('team-select-wrap').hidden=false;
+    }
+    await previewTeam(revision);
+  }catch(e){if(revision===teamRevision)$('team-hint').textContent=e instanceof SyntaxError?'JSON 格式错误，请检查导出文件。':e.message;}
+};
+$('team-select').onchange=()=>{const rev=++teamRevision;previewTeam(rev).catch(e=>{if(rev===teamRevision)$('team-hint').textContent=e.message;});};
+$('team-accept').onclick=async()=>{
+  if(!teamPayload||busy)return;
+  $('team-accept').disabled=true;$('team-file').disabled=true;$('team-select').disabled=true;
+  try{if(await call('','contract',{confirmed:true,payload:teamPayload,index:Number($('team-select').value||0)}))$('team-panel').close();
+      else $('team-hint').textContent=$('status').textContent;
+  }finally{$('team-file').disabled=false;$('team-select').disabled=false;if(teamPayload)$('team-accept').disabled=false;}
+};
 function initQuick(save) {
   const get=id=>document.getElementById('quick-'+id);
   const form=get('form'),out=get('result'),saveButton=get('save');

@@ -68,7 +68,7 @@ class NativeEntryTests(unittest.TestCase):
             self.assertNotIn(secret,"\n".join(db.iterdump()))
 
     def test_verify_uses_requested_model_and_keeps_old_config_on_failure(self):
-        model,n="gpt-6.2-sol","demo-credential"
+        model,n="gpt-6.2-astra","demo-credential"
         with patch.object(native_host.gpt_dialogue,"request_tool",return_value=([],"price","",model)) as verify:
             result=self.post("/api/model",{"key":n,"verify":True})
         self.assertEqual(result["verified_model"],model)
