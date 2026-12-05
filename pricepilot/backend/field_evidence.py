@@ -10,7 +10,7 @@ TEXT = {"name":"品名", "style_code":"款号", "brand":"品牌", "spec":"面料
 NUMBERS = {"unit_cost":"进货单价", "tag_price":"吊牌价", "quantity":"数量",
            "other_variable_cost":"每件附加费用", "fee_rate_pct":"渠道费率",
            "min_unit_contribution":"最低单件贡献"}
-METHODS = {"survey":"匿名询价", "trial":"实际试卖"}
+METHODS = {"survey":"匿名询价", "reservation":"预约意愿", "trial":"实际试卖"}
 
 def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -60,7 +60,7 @@ def capture(product, evidence, body):
 def observation(evidence, body):
     method=body.get("method")
     if method not in METHODS:
-        raise ValueError("请选择调查或实际试卖")
+        raise ValueError("请选择询价、预约或实际试卖")
     price=number(body.get("price"),"测试售价",minimum=0.01)
     n=number(body.get("n"),"接触人数",True,1)
     yes=number(body.get("yes"),"愿买或成交人数",True)
@@ -71,7 +71,13 @@ def observation(evidence, body):
         raise ValueError("实验条件限 160 字")
     rows=evidence.setdefault("observations",[])
     if len(rows)>=120: raise ValueError("本商品最多保留120组记录")
-    rows.append(dict(method=method,price=price,n=n,yes=yes,note=note,comparable=body.get("comparable") is True,at=timestamp()))
+    record=dict(method=method,price=price,n=n,yes=yes,note=note,comparable=body.get("comparable") is True,at=timestamp())
+    if method=="reservation" and body.get("booked") not in (None,""):
+        booked=number(body["booked"],"已登记人数",True)
+        if booked>yes:
+            raise ValueError("已登记人数不能超过这组愿意预约的人数")
+        record["booked"]=booked
+    rows.append(record)
     return METHODS[method]+"已记录"
 
 def add_quote(evidence,ref,match):
@@ -84,7 +90,7 @@ def add_quote(evidence,ref,match):
 
 def candidates(inputs,evidence):
     if inputs.get("candidate_prices"): return inputs
-    measured={s["price"] for s in evidence.get("observations",[])}
+    measured={s["price"] for s in evidence.get("observations",[]) if s["method"]!="reservation"}
     # When no owner-specified or tested prices exist, try the median of each comparable group.
     if not measured:
         from statistics import median
@@ -105,7 +111,12 @@ def apply(report, evidence, inputs):
                 for (m,k),v in groups.items()]
     samples=defaultdict(lambda:[0,0])
     comparable={}
+    reservation_followup=defaultdict(lambda: [0,0])
     for s in evidence.get("observations",[]):
+        if s["method"]=="reservation" and s.get("booked") is not None:
+            followup=reservation_followup[s["price"]]
+            followup[0]+=s["booked"]
+            followup[1]+=s["n"]
         key=(s["price"],s["method"])
         v=samples[key]
         v[0]+=s["yes"]
@@ -123,10 +134,14 @@ def apply(report, evidence, inputs):
             if (price,method) in samples:
                 yes,n=samples[price,method]
                 row[method]=dict(n=n,yes=yes,rate=yes/n,per_visitor=round(contribution*yes/n,4) if method=="trial" and contribution is not None else None)
+        if "reservation" in row:
+            booked, tracked=reservation_followup[price]
+            row["reservation"].update(booked=booked if tracked else None, tracked=tracked)
         rows.append(row)
     notes=[]
     if benchmarks: notes.append("同款与相似款、普通标价与优惠价分别统计。所选报价只代表这些商品。")
     if any("survey" in r for r in rows): notes.append("问卷反映受访者口头意愿；可用来选试卖档，销量仍需试卖核对。")
+    if any("reservation" in r for r in rows): notes.append("愿预约与已登记分别计数。收入和每位访客贡献只按实际付款记录测算。")
     if any("trial" in r for r in rows): notes.append("每位访客贡献 = 单件贡献 × 付款人数 ÷ 接触人数。仅适用于每人购买一件、渠道和促销条件可比的记录。")
     goal=inputs.get("goal")
     eligible=[r for r in rows if r["eligible"] is True and r["candidate"]]

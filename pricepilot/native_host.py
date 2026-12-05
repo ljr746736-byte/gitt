@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina
 from backend import capture_scan
+from backend.app_trials import AppTrials
 from backend.price_history import PriceHistory
 
 MODEL = gpt_dialogue.MODEL
@@ -29,6 +30,7 @@ class Device:
         agent.DB_PATH = self.directory / "agent_sessions.sqlite3"
         self.database = agent.DB_PATH
         self.price_history = PriceHistory(self.database)
+        self.app_trials = AppTrials(self.database)
         self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
         self.market_lock = threading.Lock()
         self.last_lookup = 0.0
@@ -79,6 +81,10 @@ class Device:
         return {"snapshot": self.price_history.save(haina.PROVIDER, query, offers, kind)}
 
     def handle(self, path, payload):
+        if path == "/api/app-trials/record":
+            return self.app_trials.record(payload)
+        if path == "/api/app-trials/summary":
+            return self.app_trials.summary()
         if path == "/api/intake/voice":
             return {"draft":capture_scan.voice_draft(payload.get("text"))}
         if path == "/api/intake/scan":

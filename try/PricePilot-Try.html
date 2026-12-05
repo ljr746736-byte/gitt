@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>定价AI · 免安装试价</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#fcfcf8;color:#183d30;font:16px/1.55 system-ui,'Microsoft YaHei',sans-serif}
+main{max-width:760px;margin:auto;padding:clamp(16px,4vw,32px)}header{font-weight:700;margin:8px 0 24px}footer{font-size:13px;color:#526954}
+[hidden]{display:none!important}:focus-visible{outline:3px solid #397b60;outline-offset:2px}
+.quick-sheet{color:#183d30;background:#f1f6ee;border:1px solid #c7d9c6;border-radius:18px;padding:clamp(16px,2vw,27px);margin:0 0 18px}
+.quick-intro h2{font-size:clamp(20px,2.2vw,29px);font-weight:730;line-height:1.25;letter-spacing:-.025em;margin:0}
+.quick-intro p,.quick-sheet p{margin:6px 0 13px;color:#486450;font-size:14px}.quick-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:690px}.quick-fields label{font-size:13px;font-weight:600}
+.quick-fields input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px 12px;font:600 19px/1.3 system-ui,sans-serif;border:1px solid #a7bda9;border-radius:7px;color:#183d30;background:white}
+.quick-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:13px}
+.quick-primary,.quick-link{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 12px;min-height:44px}
+.quick-primary{background:#174b36;color:white;font-weight:bold}.quick-link{background:transparent;color:#245b40;text-decoration:underline;text-underline-offset:4px}
+.quick-sheet h3{font-size:15px;margin:17px 0 8px}.quick-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid #bccfbb;border-radius:9px;background:#fff}
+.quick-results>div{padding:10px 13px;display:grid;gap:2px}.quick-results>div+div{border-left:1px solid #c6d6c4}.quick-results span{font-size:13px;color:#466452}.quick-results strong{font:700 24px/1.4 system-ui,sans-serif}.quick-sheet #quick-detail{margin:8px 0 0}
+@media(max-width:520px){.quick-fields{gap:6px}.quick-fields label{font-size:12px}.quick-fields input{padding:9px 6px;font-size:16px}.quick-sheet{padding:16px 12px}.quick-actions{gap:4px}}
+
+</style></head><body><main><header>定价AI　·　免安装试价</header><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
+<div class="quick-intro"><h2 id="quick-title">这件衣服卖多少钱？</h2><p>填进价和两个售价，先看每件差多少。</p></div>
+<form id="quick-form"><div class="quick-fields">
+<label>每件进价（元）<input type="number" inputmode="decimal" min="0" max="10000000" step=".01" id="quick-cost" required placeholder="如 12"></label>
+<label>售价 A（元）<input type="number" inputmode="decimal" min=".01" max="10000000" step=".01" id="quick-a" required placeholder="如 19"></label>
+<label>售价 B（元）<input type="number" inputmode="decimal" min=".01" max="10000000" step=".01" id="quick-b" required placeholder="如 29"></label></div>
+<div class="quick-actions"><button class="quick-primary">比较两档售价</button><button type="button" class="quick-link" id="quick-example">看 19 / 29 元示例</button></div></form>
+<div id="quick-result" aria-live="polite" hidden><h3 id="quick-result-title"></h3><div class="quick-results"><div><span id="quick-price-a"></span><strong id="quick-margin-a"></strong></div><div><span id="quick-price-b"></span><strong id="quick-margin-b"></strong></div></div><p id="quick-detail"></p></div>
+<button type="button" id="quick-save" class="quick-link" hidden>带入当前定价会话 →</button><p id="quick-msg" role="status" hidden></p>
+</section>
+<footer>本页在浏览器本地计算。完整应用可补充额外费用、比价，并记录预约和付款。</footer></main><script>
+function initQuick(save) {
+  const get=id=>document.getElementById('quick-'+id);
+  const form=get('form'),out=get('result'),saveButton=get('save');
+  const money=n=>(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  let model=null;
+  function clear(){
+    model=null;out.hidden=true;saveButton.hidden=true;get('msg').hidden=true;
+    get('b').setCustomValidity('');
+  }
+  function calculate(example){
+    clear();
+    if(!form.reportValidity())return;
+    const [cost,a,b]=['cost','a','b'].map(k=>Math.round(Number(get(k).value)*100));
+    if(a===b){get('b').setCustomValidity('请填写两个不同的售价');get('b').reportValidity();return;}
+    model={unit_cost:cost/100,candidate_prices:[a/100,b/100]};
+    get('result-title').textContent=(example?'示例 · ':'')+'每件售价减去进价';
+    for(const [k,p] of [['a',a],['b',b]]){
+      get('price-'+k).textContent='卖 ¥'+money(p);
+      get('margin-'+k).textContent=(p>=cost?'¥':'−¥')+money(Math.abs(p-cost));
+    }
+    const gap=Math.abs(a-b);
+    get('detail').textContent='两档每件相差 '+money(gap)+' 元。以上金额还要扣包装、运费和渠道费；哪一档合适，还要看能卖出多少。';
+    out.hidden=false;saveButton.hidden=!save||example;
+  }
+  form.addEventListener('input',clear);
+  form.onsubmit=e=>{e.preventDefault();calculate(false);};
+  get('example').onclick=()=>{get('cost').value='12';get('a').value='19';get('b').value='29';calculate(true);};
+  if(save)saveButton.onclick=async()=>{
+    if(!model)return;saveButton.disabled=true;
+    try{const message=await save(model);get('msg').textContent=message;get('msg').hidden=false;}
+    finally{saveButton.disabled=false;}
+  };
+  return ()=>{form.reset();clear();};
+}
+
+
+initQuick(null);</script></body></html>
