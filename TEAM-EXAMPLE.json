@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-05",
+  "currency": "CNY",
+  "unit": "件",
+  "competition_scenario": {
+    "model": "HCMP V1.0a · PricePilot 单商品 1",
+    "evidence": "店主假设的竞争情景",
+    "currency": "CNY",
+    "amount_unit": "分",
+    "unit": "件",
+    "product": "羊毛针织衫",
+    "stock": 20,
+    "cost": 8800,
+    "fee_bps": 200,
+    "assumed_zero_fee": false,
+    "break_even": 8980,
+    "days": null,
+    "demo": false,
+    "assumptions": {
+      "reference": 18900,
+      "groups": [
+        {
+          "name": "模拟顾客",
+          "own": 10,
+          "outside": 10,
+          "half": 1000,
+          "counts": {
+            "A": 10
+          }
+        }
+      ]
+    },
+    "offers": [
+      {
+        "id": "A",
+        "label": "测试店 A",
+        "price": 19900,
+        "detail": "同款 · 模拟同款 M 码，普通单件 199 元包邮",
+        "excluded": ""
+      }
+    ],
+    "rows": [
+      {
+        "price": 18900,
+        "unit_contribution": 9722,
+        "feasible": true,
+        "expected_sales": 12,
+        "ending_inventory": 8,
+        "expected_revenue": 226800,
+        "expected_contribution": 116664,
+        "groups": [
+          {
+            "name": "模拟顾客",
+            "opportunities": 30,
+            "shares": [
+              {
+                "choice": "own",
+                "share": 0.4
+              },
+              {
+                "choice": "outside",
+                "share": 0.4
+              },
+              {
+                "choice": "A",
+                "share": 0.2
+              }
+            ]
+          }
+        ],
+        "frontier": true
+      },
+      {
+        "price": 19900,
+        "unit_contribution": 10702,
+        "feasible": true,
+        "expected_sales": 7.5,
+        "ending_inventory": 12.5,
+        "expected_revenue": 149250,
+        "expected_contribution": 80265,
+        "groups": [
+          {
+            "name": "模拟顾客",
+            "opportunities": 30,
+            "shares": [
+              {
+                "choice": "own",
+                "share": 0.25
+              },
+              {
+                "choice": "outside",
+                "share": 0.5
+              },
+              {
+                "choice": "A",
+                "share": 0.25
+              }
+            ]
+          }
+        ],
+        "frontier": false
+      }
+    ]
+  },
+  "Product": {
+    "id": "TEST-K01",
+    "name": "羊毛针织衫",
+    "intake": "羊毛针织衫，采购20件，进价85元",
+    "purchase_quantity": 20,
+    "brand": "测试牌",
+    "style_code": "K01",
+    "store_sku": "TEST-K01-M",
+    "supplier": "",
+    "specifications": "",
+    "attributes": "",
+    "purchase_per_piece_yuan": 85,
+    "stated_unit_variable_cost_yuan": 90,
+    "other_variable_cost_per_piece_yuan": 3,
+    "fee_rate_pct": 2,
+    "photo_sources": [],
+    "break_even_yuan": 89.8,
+    "fixed_cost_included": false,
+    "is_simulated": true
+  },
+  "MarketQuote": [
+    {
+      "id": "A",
+      "product_id": "TEST-K01",
+      "source": "测试店 A",
+      "excerpt": "模拟同款 M 码，普通单件 199 元包邮",
+      "observed_at": "2026-12-05",
+      "match_type": "exact",
+      "price_type": "public",
+      "listing_price_yuan": 199,
+      "member_price_yuan": null,
+      "shipping_yuan": 0,
+      "reviewed_at": "2026-12-05",
+      "exclusion_reason": null,
+      "used_in_reference": true,
+      "selected_price_evidence": true
+    },
+    {
+      "id": "B",
+      "product_id": "TEST-K01",
+      "source": "测试店 B",
+      "excerpt": "模拟会员价 169 元",
+      "observed_at": "2026-12-05",
+      "match_type": "exact",
+      "price_type": "conditional",
+      "listing_price_yuan": 199,
+      "member_price_yuan": 169,
+      "shipping_yuan": 0,
+      "conditions": "需会员",
+      "reviewed_at": "2026-12-05",
+      "exclusion_reason": "仅作条件价或待核实报价",
+      "used_in_reference": false,
+      "selected_price_evidence": false
+    }
+  ],
+  "market_reference": {
+    "match_type": "exact",
+    "market_price_yuan": 199,
+    "quote_ids": [
+      "A"
+    ],
+    "comparison_quote_ids": [
+      "A"
+    ],
+    "raised_to_break_even": false
+  },
+  "TrialPlan": {
+    "reference": {
+      "price_yuan": 199,
+      "assumed_units": null,
+      "basis": "同行参照",
+      "assumed_zero_extra": false,
+      "assumed_zero_fee": false,
+      "fee_yuan": 3.98,
+      "contribution_per_piece_yuan": 107.02,
+      "meets_break_even": true,
+      "hypothetical_total_contribution_yuan": null
+    },
+    "custom": {
+      "price_yuan": 189,
+      "assumed_units": 5,
+      "basis": "店主自定试卖",
+      "assumed_zero_extra": false,
+      "assumed_zero_fee": false,
+      "fee_yuan": 3.78,
+      "contribution_per_piece_yuan": 97.22,
+      "meets_break_even": true,
+      "hypothetical_total_contribution_yuan": 486.1
+    },
+    "adopted_price_yuan": null,
+    "adopted_history": []
+  },
+  "SalesObservation": [],
+  "is_simulated": true,
+  "fixture_note": "团队联调虚构记录，仅在测试会话使用。采购20件，未提供当前库存。报价、客群及导出试验计划均为合成样例。故意保留成本差额以检验软件处理。"
+}
