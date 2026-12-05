@@ -29,11 +29,13 @@ def preview(payload, index=0):
     if type(index) is not int or not 0 <= index < max(1, len(rows)):
         raise ValueError("请选择有效的采购记录")
     row = rows[index] if rows else {}
-    if product.get("product_id") and row.get("product_id") and product["product_id"] != row["product_id"]:
+    product_id = product.get("product_id") or product.get("id")
+    if product_id and row.get("product_id") and product_id != row["product_id"]:
         raise ValueError("采购记录和商品编号不一致")
     native = not rows and product.get("purchase_per_piece_yuan") is not None
     currency = row.get("currency", payload.get("currency", "CNY" if native else None))
     notes = []
+    purchase_quantity = None
     if rows or native:
         if currency != "CNY":
             raise ValueError("金额需要标明 CNY，其他币种请先换算")
@@ -41,7 +43,8 @@ def preview(payload, index=0):
         qty = amount(product.get("purchase_quantity") if native else row.get("quantity"), "采购数量")
         unit = row.get("quantity_unit", "件" if native else None)
         if qty is not None and unit == "件" and qty > 0 and qty == qty.to_integral_value():
-            fields["quantity"] = int(qty)
+            purchase_quantity = int(qty)
+            notes.append(f"采购 {purchase_quantity} 件，用于分摊进货运费。当前库存需单独盘点。")
         elif qty is not None:
             notes.append("采购数量没有按正整数件导入，请核对单位。")
         if unit not in (None, "件"):
@@ -57,7 +60,7 @@ def preview(payload, index=0):
         elif rows:
             freight = amount(row.get("freight_total"), "总运费")
             packaging = amount(row.get("packaging_per_unit"), "每件包装")
-            if None not in (freight, packaging, other) and (freight == 0 or fields.get("quantity")):
+            if None not in (freight, packaging, other) and (freight == 0 or purchase_quantity is not None):
                 total = other + packaging + (freight / qty if freight else 0)
                 fields["other_variable_cost"] = total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
             else:
@@ -70,12 +73,27 @@ def preview(payload, index=0):
     flags = [x.get("is_simulated", False) for x in (payload, product, row)]
     if any(type(x) is not bool for x in flags):
         raise ValueError("is_simulated 必须是 true 或 false")
-    trace = {"product_id":product.get("product_id"),"cost_record_id":row.get("cost_record_id"),
+    trace = {"product_id":product_id,"purchase_quantity":purchase_quantity,"cost_record_id":row.get("cost_record_id"),
              "source_ref":row.get("source_ref"),"currency":currency,"quantity_unit":row.get("quantity_unit", "件" if native else None),
              "original_status":row.get("verification_status"),"original_date":row.get("purchase_date"),
              "is_simulated":any(flags) or product.get("data_source")=="simulated",
              "format":"李书赫服装导出" if native else "V0.3 商品契约"}
     return {"fields":fields,"records":len(rows),"trace":trace,"notes":notes}
+
+
+def migrate_purchase_quantity(state):
+    evidence = state.get("field_evidence", {})
+    trace = evidence.get("team_import", {})
+    product = state.get("product", {})
+    if ("quantity" not in trace.get("fields", []) or "purchase_quantity" in trace
+            or product.get("_sources", {}).get("quantity") != "confirmed_team"):
+        return False
+    trace["purchase_quantity"] = product.get("quantity")
+    trace["fields"].remove("quantity")
+    dialogue_state.forget(product, "quantity")
+    evidence.get("sources", {}).pop("quantity", None)
+    dialogue_state.sync_facts(state["field_states"], product)
+    return True
 
 
 def confirm(product, evidence, extra):

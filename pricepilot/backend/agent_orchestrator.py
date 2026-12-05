@@ -161,7 +161,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     state = load_session(sid)
     migrating = "field_states" not in state
     ledger = slots.initialize(state)
-    if migrating and state.get("history"):
+    migrated_inventory = team_contract.migrate_purchase_quantity(state)
+    if (migrating or migrated_inventory) and state.get("history"):
         # Rebuild old unlabelled reports before showing the restored session.
         old_inputs = slots.effective(state["product"],ledger)
         old_block = shop_questions.blocking_question(old_inputs)
@@ -215,6 +216,9 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
     merchant_question = merchant_decisions.parse(text) if action == "message" else None
+    if action == "message" and not merchant_question:
+        prior = (state.get("last_report") or {}).get("business_answer", {})
+        merchant_question = merchant_decisions.revise_trial(text, prior)
     business = merchant_question or (sales_questions.parse(text) if action == "message" else None)
     hypothetical = merchant_decisions.hypothetical_coupon(text, bool(product.get("coupon"))) if action == "message" else None
     if hypothetical:
@@ -442,12 +446,16 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                            f"，建议试卖价比它{'高' if difference > 0 else '低'} {abs(difference):g} 元")
         reply += "\n" + comparison + "。请核对规格和优惠条件。"
     if business and report:
+        if business["type"] == "observed_trial" and evidence.get("team_import", {}).get("is_simulated"):
+            business = {**business, "simulated": True}
         response = (merchant_decisions.evaluate(business, inputs, block) if merchant_question
                     else sales_questions.evaluate(business, inputs, block))
         report["business_answer"] = response
         reply = response["text"]
+        if response["type"] == "observed_trial":
+            report["recommendation"].update(price=response.get("trial_price"), basis=response["text"].splitlines()[-1])
         if not actual_model:
-            status = "本轮由本机核算 · 店主提供的销量与付款信息"
+            status = "本轮由本机核算 · " + ("情景假设" if response.get("simulated") else "店主提供的信息")
     market_result = None
     if market_plan:
         if market_plan["query"]:
