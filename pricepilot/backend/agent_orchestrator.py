@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import field_evidence, team_contract, sales_questions, market_chat, site_research, research_activity as activity
+from backend import merchant_decisions, field_evidence, team_contract, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -214,11 +214,25 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     history = state.setdefault("history", [])
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
-    business = sales_questions.parse(text) if action == "message" else None
-    if business:
+    merchant_question = merchant_decisions.parse(text) if action == "message" else None
+    business = merchant_question or (sales_questions.parse(text) if action == "message" else None)
+    hypothetical = merchant_decisions.hypothetical_coupon(text, bool(product.get("coupon"))) if action == "message" else None
+    if hypothetical:
+        # Only the clause describing actual settlement can change the product ledger.
+        choices, analyze, facts = slots.parse(hypothetical[0], active)
+    if not business and action == "message" and re.search(r"再算(?:一次|一遍)|重新算|门槛呢",text) and not re.search(r"每件|单件",text):
+        prior = (state.get("last_report") or {}).get("business_answer", {})
+        if prior.get("type") == "volume_threshold":
+            merchant_question = business = {k: prior[k] for k in ("type", "old", "units", "new")}
+    if not business and action == "message" and re.fullmatch(
+            r"(?:那|所以)?(?:明天|接下来|如果判断错了).{0,20}(?:改什么|怎么做|改回来|恢复原价)[？?。！ ]*",text):
+        prior = (state.get("last_report") or {}).get("business_answer", {})
+        if prior.get("type") in {"volume_threshold","stock_intent","observed_trial","fit_feedback"}:
+            merchant_question = business = prior
+    if business and business["type"] != "fit_feedback":
         # Extract other explicit facts but keep scenario and survey numbers outside the product record.
         pieces = re.split(r"[，,。；;！？?!]",facts)
-        facts = "，".join(p for p in pieces if re.search(r"进价|进货成本|包装|手续费|抽成|至少.{0,2}留",p)
+        facts = "，".join(p for p in pieces if re.search(r"进价|进货成本|包装|手续费|抽成|至少.{0,2}留|走量|优先成交|优先利润|优先单件贡献",p)
                         and not sales_questions.VOLUME_PAIR.search(p))
     if action=="analyze" or analyze:
         state["analysis_requested"]=True
@@ -290,7 +304,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         reference = None
         state.pop("market_reference", None)
     if facts:
-        shop_questions.collect(product, store.normalize(facts))
+        normalized = store.normalize(facts)
+        shop_questions.collect(product, normalized)
+        if re.search(r"改成|改为|调到|调至|变成|变为|调整为|更正为", normalized):
+            store.apply_corrections(product, normalized)
         if active and not choices:
             slots.reply_to_special(product,active,facts)
     slots.sync_facts(ledger, product)
@@ -301,13 +318,22 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if inputs.get("fee_rate_pct") is not None and ledger["fee_rate_pct"]["status"] in ("defaulted","not_applicable"):
         inputs.pop("invalid_fee",None)
     inputs=field_evidence.candidates(inputs,evidence)
+    if inputs.get("coupon") and inputs.get("reference_price") and not inputs.get("candidate_prices"):
+        inputs={**inputs,"candidate_prices":[inputs["reference_price"]]}
     if action=="message" and inputs.get("unit_cost") is not None and inputs.get("candidate_prices"):
         activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
                    if market_lookup and action=="message" else None)
+    if merchant_question and market_plan and not re.search(r"查价|比价|搜|查一下|查同款|查.{0,12}(?:报价|评价)|网上|淘宝|京东",text):
+        market_plan = None
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
     force=bool(business or market_plan) or state.get("analysis_requested",False) or action in ("capture","contract","observation","remove_observation","refresh_evidence")
+    settlement = bool(inputs.get("coupon") and ("券" in text or re.search(r"承担|补给|出资|自己出", text)))
+    unit_question = bool(inputs.get("candidate_prices") and inputs.get("unit_cost") is not None and
+                         re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
+    if (settlement or unit_question) and not block:
+        force = True
     style=dialogue_report.follow_up_style(text,focus)
     force=force or style in ("brief","experiment","explain","fee_limit")
     report=None
@@ -338,6 +364,18 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     specific=""
     if not block and not need_focus:
         specific=shop_questions.direct(inputs, report if exact else None, facts,focus)
+    if hypothetical and report:
+        specific = merchant_decisions.coupon_comparison(inputs, report, hypothetical[1]) or specific
+    elif settlement and not block and report and not exact:
+        settlement_text = merchant_decisions.coupon_amounts(inputs)
+        if settlement_text:
+            specific = settlement_text + "还要用这笔钱覆盖房租等固定开支。"
+            report["business_answer"] = {"type":"coupon_settlement","title":"用券后每件剩多少","text":specific}
+    if (unit_question and not settlement and not business and not block and inputs.get("fee_rate_pct") is not None
+            and inputs.get("other_variable_cost") is not None and not specific and focus not in ("rent","adjust")):
+        amounts = [(price, store.contribution(inputs,price)) for price in inputs["candidate_prices"]]
+        specific = "，".join(f"{price:g} 元每件留下 {value:.2f} 元" for price,value in amounts)
+        specific += "。已扣进价、逐件费用和抽成，房租等固定开支另算。"
     if market_plan and (focus=="market" or market_chat.PRICE.search(facts) and specific.startswith("打开")):
         specific=""
     if focus=="adjust" and specific and ("请分别报" in specific or specific.startswith("先确认")):
@@ -368,6 +406,9 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         if report and report["kind"]=="conditional" and not force and not specific:
             reply=report["recommendation"]["basis"]
         reply=" ".join(notices)+("\n"+reply if reply else "")
+    previous_rate = old_product.get("fee_rate_pct")
+    if previous_rate is not None and inputs.get("fee_rate_pct") is not None and previous_rate != inputs["fee_rate_pct"] and re.search(r"更正|改成|改为|调至|调到",text):
+        reply = f"已把抽成从 {previous_rate:g}% 改为 {inputs['fee_rate_pct']:g}%，本次已重算。\n" + reply
     wants_question=not force and (block or need_focus or not exact or choices)
     next_q=""
     state["active_field"]=None
@@ -401,7 +442,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                            f"，建议试卖价比它{'高' if difference > 0 else '低'} {abs(difference):g} 元")
         reply += "\n" + comparison + "。请核对规格和优惠条件。"
     if business and report:
-        response = sales_questions.evaluate(business, inputs, block)
+        response = (merchant_decisions.evaluate(business, inputs, block) if merchant_question
+                    else sales_questions.evaluate(business, inputs, block))
         report["business_answer"] = response
         reply = response["text"]
         if not actual_model:
@@ -427,7 +469,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             state.pop("market_waiting", None)
         else:
             state["market_waiting"] = {"kinds": market_plan["kinds"]}
-        reply = ((reply + "\n") if market_plan["deciding"] and report and inputs.get("candidate_prices") else "") + market_result["text"]
+        reply = ((reply + "\n") if (business or settlement or unit_question or market_plan["deciding"] and inputs.get("candidate_prices")) and report else "") + market_result["text"]
     if report and state.get("market_context"):
         report["market_lookup"] = state["market_context"]["result"]
     if label:

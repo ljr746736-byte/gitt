@@ -2,7 +2,7 @@
 import math
 import re
 import unicodedata
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 from backend.pricing_engine import CostStructure, unit_economics
 from backend.price_scenarios import simulate_price_scenarios
 from backend.pricing_risks import assess_pricing_risks
@@ -102,6 +102,31 @@ def local_changes(text,product,pending):
         if plain and key not in {"name","brand","style_code"}:
             assign(product,key,plain[1],"user_input",s)
 
+    apply_corrections(product, s)
+
+
+def apply_corrections(product, s):
+    # In a correction the first number is historical. Bind the replacement
+    # to its field before any model-suggested changes or ledger reconciliation.
+    labels = {"fee_rate_pct": r"抽成|费率|佣金|手续费率",
+              "unit_cost": r"进价|拿货价|进货价|进货成本",
+              "other_variable_cost": r"其他费用|附加费用|包装和运费(?:合计)?",
+              "min_unit_contribution": r"最低贡献|贡献目标"}
+    for field, label in labels.items():
+        correction = re.search(r"(?:" + label + r")\s*(?:从|由|原来是?|原先是?)?\s*" + NUM
+                               + r"\s*(?:元|%|块)?\s*(?:改成|改为|调到|调至|变成|变为|调整为|更正为)\s*"
+                               + r"(-?\d+(?:\.\d+)?)\s*(?:%|元|块)?", s)
+        if correction:
+            new_value = Decimal(correction[2])
+            if field == "fee_rate_pct" and not 0 <= new_value < 100:
+                product["invalid_fee"] = correction[2]
+                product.pop(field, None)
+            else:
+                assign(product, field, correction[2], "user_input", correction[0])
+                if field == "fee_rate_pct":
+                    product.pop("invalid_fee", None)
+
+
 def missing(p):
     absent = [k for k in QUESTIONS if p.get(k) is None]
     return sorted(absent, key=lambda k: k in p.get("unknown_fields", []))[:3]
@@ -113,18 +138,36 @@ def cost_after_discounts(p):
         cost -= Decimal(str(coupon.get("amount",0))) * Decimal(str(p["fee_rate_pct"])) / 100
     return cost
 
-def contribution(p,price):
-    coupon = p.get("coupon", {})
-    rate = Decimal(str(p["fee_rate_pct"])) / 100
-    costs = CostStructure(unit_cogs=p["unit_cost"],
-                          other_variable_cost_per_unit=p["other_variable_cost"] + merchant_share(coupon),
-                          percentage_fee_rate=float(rate))
-    result = unit_economics(price, costs)
-    value = Decimal(str(result["unit_contribution"]))
-    # Team engine charges on gross. Net-basis platform coupons reduce that fee.
+def settlement_fee(price, coupon, fee_pct):
+    """PriceDesk's per-item settlement convention: round the fee once, to cents."""
+    base = Decimal(str(price))
     if coupon.get("basis") == "net":
-        value += Decimal(str(coupon.get("amount", 0))) * rate
-    return value
+        base -= Decimal(str(coupon.get("amount", 0)))
+    return (base * Decimal(str(fee_pct)) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def contribution(p, price):
+    coupon = p.get("coupon", {})
+    costs = CostStructure(unit_cogs=p["unit_cost"], other_variable_cost_per_unit=p["other_variable_cost"])
+    # The engine supplies pre-fee contribution. The amount paid by this merchant
+    # and the platform's per-item settlement are then applied exactly once.
+    before_fee = Decimal(str(unit_economics(price, costs)["unit_contribution"]))
+    return before_fee - Decimal(str(merchant_share(coupon))) - settlement_fee(price, coupon, p["fee_rate_pct"])
+
+
+def minimum_price(p, cost, retained, amount, target):
+    # The continuous bound brackets the search. Cent rounding can put the
+    # actual first feasible price below it (especially near 100% commission).
+    low = int(amount * 100)
+    high = max(low, int(((cost + target) * 100 / retained).to_integral_value(rounding=ROUND_CEILING)) + 1)
+    while low < high:
+        middle = (low + high) // 2
+        if middle and contribution(p, middle / 100) >= target:
+            high = middle
+        else:
+            low = middle + 1
+    return low / 100
+
 
 def report(p,extra):
     supplied=p.get("candidate_prices",[])
@@ -132,9 +175,9 @@ def report(p,extra):
     cost = cost_after_discounts(p)
     amount = Decimal(str(p.get("coupon",{}).get("amount",0)))
     target = Decimal(str(p["min_unit_contribution"]))
-    floor = float(max(amount, (cost + target) / retained).quantize(Decimal("0.01"), rounding=ROUND_CEILING))
+    floor = minimum_price(p, cost, retained, amount, target)
     trial = max(1, math.ceil(floor))
-    if Decimal(trial) * retained <= cost:
+    if contribution(p, trial) <= 0:
         trial += 1
     candidates=supplied or [float(trial)]
     rows=[]

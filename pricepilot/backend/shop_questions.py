@@ -11,7 +11,7 @@ def coupon_terms(p, s):
     if re.search(r"无券|不用券|没有(?:店铺|优惠)?券|取消(?:店铺|优惠)?券", s):
         p.pop("coupon", None)
         return
-    if "券" not in s and "coupon" not in p:
+    if "coupon" not in p and not re.search(r"(?:用|发|张|元|块|优惠|满减|店铺|平台|商家)券|券额|券面额", s):
         return
     coupon = p.setdefault("coupon", {})
     amount = re.search(AMOUNT + r"\s*(?:块|元)(?:的)?(?:店铺|优惠|平台|商家)?券", s)
@@ -19,18 +19,22 @@ def coupon_terms(p, s):
         amount = re.search(r"(?:券额|券面额|减免|店铺券|优惠券|满减券)\s*(?:改为|是|为)?\s*" + AMOUNT, s)
     if amount:
         coupon["amount"] = float(amount[1])
-    if re.search(r"(?:我们|本店|店铺|商家|卖家|店家)(?:自己|全额|全部|自己全额)?承担|商家出资", s):
-        coupon["payer"] = "store"
-    if re.search(r"平台(?:全额|全部)?(?:承担|补贴|出资)", s):
-        coupon["payer"] = "platform"
-    if re.search(r"共同承担|共同出资|分摊", s):
+    # A full transfer of liability invalidates a previous split.
+    store_party = r"(?:我们|我方|我|本店|店铺|店里|商家|卖家|店家)"
+    self_funded = re.search(store_party + r"(?:自己)?(?:全额|全部)?(?:承担|出资|出钱|掏钱|出)(?!售)", s)
+    funded = re.search(r"平台(?:自己)?(?:全额|全部|全)?(?:承担|补贴|出资|出钱|补给(?:我|店里)|补给商家|出券款|出(?=呢|[。！？，,]|$))", s)
+    if self_funded or funded:
+        coupon["payer"] = "store" if self_funded and (not funded or self_funded.start() > funded.start()) else "platform"
+        coupon.pop("share", None)
+    if re.search(r"(?:双方|一起|各自|共同)(?:承担|出资|分摊)|(?:优惠券|券额|这张券).{0,4}分摊|^分摊[。！]?$", s):
         coupon["payer"] = "shared"
-    share = re.search(r"(?:商家|我们|本店)(?:实际)?(?:承担|出资|分摊)\s*" + AMOUNT, s)
-    if share:
+        coupon.pop("share", None)
+    share = re.search(store_party + r"(?:实际)?(?:承担|出资|分摊)\s*" + AMOUNT, s)
+    if share and not re.match(r"(?:元|块)(?:的)?券", s[share.end():]) and "全额" not in share[0]:
         coupon.update(payer="shared", share=float(share[1]))
     if re.search(r"商家全额|我出全额|我方承担|我们出",s) and not share:
         coupon["payer"] = "store"
-    if re.search(r"券后|按实付", s):
+    if re.search(r"按(?:买家)?(?:券后|实付)|券后.{0,5}(?:抽|计费|收取)|^券后(?:价)?[。！]?$", s):
         coupon["basis"] = "net"
     elif re.search(r"券前|按原价|按标价", s):
         coupon["basis"] = "gross"
@@ -65,11 +69,11 @@ def batch_costs(p, text):
 def collect(p, text):
     batch_costs(p,text)
     coupon_terms(p, text)
-    current = re.search(r"(?:目前|现在|当前)(?:售价|卖|价)\s*" + AMOUNT,text)
+    current = re.search(r"(?:(?:目前|现在|当前)(?:售价|卖|价)|(?:当前)?标价|标(?=\s*\d))\s*" + AMOUNT,text)
     if current:
         p["reference_price"] = float(current[1])
     tried = re.search(r"(\d+)\s*(?:个)?人试穿|试穿(?:了|人数)?\s*(\d+)\s*人",text)
-    bought = re.search(r"(\d+)\s*(?:人|笔|单)(?:成交|购买|买了)|成交(?:了)?\s*(\d+)\s*(?:人|单)",text)
+    bought = re.search(r"(\d+)\s*(?:人|笔|单)(?:成交|购买|买了|买(?=[,，。;；\s]|$))|成交(?:了)?\s*(\d+)\s*(?:人|单)",text)
     if tried:
         p["tryons"]=int(tried[1] or tried[2])
     if bought:
@@ -134,7 +138,7 @@ def blocking_question(p):
             return "coupon.payer", "这张券是商家全额承担，还是平台全额补贴？"
         if "basis" not in c and p.get("fee_rate_pct") != 0:
             return "coupon.basis", "平台按券前标价还是券后实付抽成？这会改变每件实际留下的钱。"
-        if any(x < c["amount"] for x in p.get("candidate_prices",[])):
+        if any(x < c["amount"] for x in (p.get("candidate_prices") or ([p["reference_price"]] if p.get("reference_price") else []))):
             return "coupon.eligibility", "候选标价低于券额，这张券能使用的最低订单金额是多少？请先给出符合用券条件的候选价。"
     return None
 
@@ -167,7 +171,7 @@ def direct(p, report, text, focus):
     if not report:
         return ""
     if focus == "adjust" or re.search(r"该不该调价|要不要(?:降|调)价|(?:零成交|没人买).*调价|试穿.*成交|试穿.*没人买",text):
-        current = re.search(r"(?:目前|现在|当前)(?:售价|卖|价)\s*" + AMOUNT,text)
+        current = re.search(r"(?:(?:目前|现在|当前)(?:售价|卖|价)|(?:当前)?标价|标(?=\s*\d))\s*" + AMOUNT,text)
         current_price = float(current[1]) if current else p.get("reference_price")
         denom, n = p.get("tryons"), p.get("purchases")
         if not current_price or n is None or denom is None:
@@ -200,7 +204,7 @@ def direct(p, report, text, focus):
     if re.search(r"怎么算|为什么|为啥|底线怎么",text) and not p.get("coupon"):
         return (f"先把进货 {p['unit_cost']:g} 元、每件其他费用 {p['other_variable_cost']:g} 元和目标贡献 "
                 f"{p['min_unit_contribution']:g} 元相加，再除以（1 − {p['fee_rate_pct']:g}%）。"
-                f"最低标价向上取到分是 {sim['price_floor']:.2f} 元。"
+                f"按逐件费用结算到分，最低标价是 {sim['price_floor']:.2f} 元。"
                 + " ".join(f"按 {r['price']:g} 元卖，每件留下 {r['unit_contribution']:.2f} 元。" for r in rows))
     if p.get("batch_yield") and re.search(r"报损|损耗",text):
         batch = p["batch_yield"]

@@ -16,9 +16,8 @@ def conditional(inputs, limitation=""):
         coupon=inputs.get("coupon",{})
         for price in prices:
             gross=Decimal(str(price))
-            fee_base=gross-Decimal(str(coupon.get("amount",0))) if coupon.get("basis")=="net" else gross
             for r in rates:
-                headroom=gross-fee_base*Decimal(str(r))/100-known_cost-Decimal(str(merchant_share(coupon)))
+                headroom=gross-store.settlement_fee(price,coupon,r)-known_cost-Decimal(str(merchant_share(coupon)))
                 suffix="".join(" − "+label for label in missing_costs)
                 scenarios.append({"price":price,"fee_pct":r,"illustrative":rate is None,
                                   "headroom":float(headroom), "expression":f"{headroom:.2f} 元"+suffix,
