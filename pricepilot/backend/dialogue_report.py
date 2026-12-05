@@ -96,6 +96,8 @@ def conditional_advice(report, inputs, style):
     possible=[p for p in prices if amounts[p]>0 and (target is None or amounts[p]>=target)]
     compared=[prices[0],prices[-1]] if len(prices)>1 else prices
     explanation="，".join(f"卖 {p:g} 元剩 {amounts[p]:g} 元" for p in compared)
+    if inputs.get("other_variable_cost") is None and inputs.get("fee_rate_pct") is None and not inputs.get("coupon"):
+        explanation=f"扣掉每件 {inputs['unit_cost']:g} 元进价，"+explanation
     if unknown:
         explanation+=f"，还要从里面扣{unknown}。"
     else:

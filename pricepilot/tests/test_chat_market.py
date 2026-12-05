@@ -57,6 +57,12 @@ class ChatMarket(unittest.TestCase):
         self.assertEqual(self.lookup.call_count,2)
         self.assertTrue(all(row["cached"] for row in r["state"]["history"][-1]["market"]["items"]))
 
+    def test_single_price_in_an_ordinary_shop_question(self):
+        r=self.say("短袖进价12元，29元会不会太贵？")
+        self.assertEqual(r["state"]["product"]["candidate_prices"],[29])
+        self.assertIn("29 元高于这批报价",r["reply"])
+        self.assertIn("24.9 元",r["reply"])
+
     def test_no_key_ask_once_then_search_in_place_and_respect_opt_out(self):
         self.device.market_key=""
         r=self.say("帮我查一下商品评价")

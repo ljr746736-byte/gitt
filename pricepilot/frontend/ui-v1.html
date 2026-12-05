@@ -38,6 +38,36 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 .topbar .crumb{font-size:12px}.topbar{height:auto;min-height:52px;flex-wrap:wrap}.topright{flex-wrap:wrap}
 .chat{min-height:150px;height:32vh}.content{padding-top:14px}.pricing-layout{display:flex;flex-direction:column}.side-stack{min-width:0}
 .field-grid label,.main,.trial-layout>*,.quick-sheet{min-width:0}}
+/* Shop counter: one primary task on entry, receipts and management tools on demand. */
+:root{--bg:#f7f6ef;--ink:#253b31;--green:#164d38;--muted:#53695d;--line:#dbe0d6}
+.app{grid-template-columns:174px minmax(0,1fr)}.sidebar{padding:25px 10px;background:#f3f3eb;border-color:#dedfd4}
+.sidebar-foot{display:none}.nav button{font-size:14px;min-height:44px}.topbar{height:54px;background:#f7f6ef}
+#page-pricing{max-width:900px;margin:0 auto}.content{padding-top:24px}
+.store-intro{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(8px,4vh,50px) 0 clamp(18px,3vh,34px)}
+.store-intro h1{font:700 clamp(31px,4.2vw,62px)/1.15 "Noto Serif CJK SC","Songti SC","SimSun",serif;letter-spacing:-.055em;margin:0;color:#163e30}
+.store-intro p{margin:13px 0 0;color:#4d6557;font-size:clamp(14px,1.45vw,18px)}
+.sample-tag{position:relative;display:grid;gap:5px;flex:0 0 178px;padding:13px 18px 12px;text-align:left;border:1px solid #c8b384;border-radius:5px;color:#4b3822;background:#f3e3bb;cursor:pointer;box-shadow:2px 3px 0 #e2dac7;transition:transform .15s}
+.sample-tag:before{content:"";position:absolute;right:12px;top:12px;border-radius:50%;width:7px;height:7px;border:1px solid #ae9674;background:var(--bg)}
+.sample-tag:hover{transform:translateY(-2px)}.tag-name{font-weight:750;font-size:15px}.tag-name small{font:12px system-ui;color:#67573b}
+.tag-cost{font-size:12px}.tag-prices{font:700 27px/1.1 Georgia,serif}.tag-prices small{font:400 13px system-ui}
+.tag-run{border-top:1px dashed #ae9674;padding-top:5px;display:flex;justify-content:space-between;font-weight:600}
+#page-pricing .pricing-layout{display:block}.chat-card{border:1px solid #b9c6b6;border-radius:16px;box-shadow:0 5px 18px #253a2610}
+#page-pricing[data-empty="true"] .chat-head,#page-pricing[data-empty="true"] .chat,#page-pricing[data-empty="true"] #chat-market,#page-pricing[data-empty="false"] .store-intro{display:none}
+#page-pricing[data-empty="true"] .composer{border:0;padding:clamp(14px,2vw,24px)}
+.ask-label{display:block;font-weight:650;margin-bottom:8px}.inputrow{align-items:stretch;gap:8px}
+.inputrow textarea{background:#fbfcf7;color:#19392b;font-size:16px;min-height:64px;width:100%;padding:12px}
+#send{min-width:86px;background:#1d4f39;font-size:15px}.compose-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.compose-tools button{font-size:13px;padding:8px 12px;min-height:42px}.composer #status{display:block;min-height:17px}
+#page-pricing[data-empty="true"] #status:empty{display:none}
+.chat{height:clamp(230px,47vh,530px);padding:18px 24px;gap:9px}.bubble{font-size:15px;max-width:min(92%,70ch);overflow-wrap:anywhere}
+.bubble.bot{background:#f3f6ef;color:#263a2e}.bubble.bot strong{display:block;margin:0 0 4px;font-size:17px}
+.chat .actions{margin-top:0;gap:6px}.chat .actions .btn{font-size:12px;background:transparent;border:0;padding:5px}
+.chat .actions details{width:100%;font-size:13px;color:#28513e}
+.workspace-fold{margin:14px 0 0;border-bottom:1px solid #d7ddd2;padding:0 0 5px}.workspace-fold>summary,#intake-check>summary{cursor:pointer;font-size:14px;font-weight:650;padding:10px 2px;color:#365646}
+.workspace-fold .side-stack{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));padding:8px 0}
+.report-card{grid-column:1/-1}.quick-sheet{margin:8px 0}.quick-link:hover,.sample-tag:focus-visible{text-decoration:underline}
+@media(max-width:700px){.app{display:block}.topbar{min-height:48px}.content{padding:14px 14px 85px}.store-intro{gap:14px;padding:12px 0 20px}.store-intro h1{font-size:clamp(31px,8vw,41px)}.store-intro p{font-size:14px;max-width:15em}.sample-tag{flex-basis:114px;padding:10px}.tag-prices{font-size:20px}.tag-name small{font-size:10px}.sample-tag:before{right:6px;top:6px;width:4px;height:4px}.topbar .crumb{font-size:12px}#send{min-width:66px;padding:8px}.composer,.chat{padding:13px}.chat{height:clamp(155px,36dvh,340px)}.bubble{max-width:96%}.compose-tools{gap:5px}.compose-tools button{padding:7px 9px}#other-tools>summary{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.sample-tag{transition:none}}
 </style></head><body><div class="app">
 <aside class="sidebar">
 <div class="brand"><div class="brandmark">价</div><span>定价AI</span></div>
@@ -53,9 +83,9 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="sidebar-foot">定价AI · 门店工作台</div>
 </aside>
 <div class="main">
-<header class="topbar"><div class="crumb">工作空间　/　<span id="crumb">经营总览</span></div><div class="topright"><span class="status"><i class="dot"></i> <span id="model-badge">本机模式</span></span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button><button id="configure" class="btn secondary">模型设置</button></div></header>
+<header class="topbar"><div class="crumb">定价AI　/　<span id="crumb">新品定价</span></div><div class="topright"><span class="status"><i class="dot"></i> <span id="model-badge">本机模式</span></span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button><button id="configure" class="btn secondary">模型设置</button></div></header>
 <main class="content">
-<section class="page active" id="page-overview">
+<section class="page" id="page-overview">
 <div class="page-head"><div><div class="eyebrow">BUSINESS OVERVIEW</div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
 <div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描吊牌 / 进货单</button><button class="btn ghost" data-intake="voice">口述录入</button></div>
 <div class="kpis">
@@ -73,10 +103,28 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="page-head"><div><div class="eyebrow">PRODUCT CATALOG</div><h1>商品管理</h1><div class="sub">查看当前分析会话中的商品事实、成本与数据来源。</div></div><button class="btn secondary" data-intake="manual">＋ 录入商品</button></div>
 <div class="product-grid"><div class="card"><h2>当前商品档案</h2><div id="product-details" class="empty">尚未录入商品</div></div><div class="card"><h2>数据质量与核验</h2><div id="product-quality" class="empty">录入商品后，系统会区分已知、未知与待核验字段。</div></div></div>
 </section>
-<section class="page" id="page-pricing">
-<div class="page-head"><div><h1>新品定价</h1></div></div>
-<section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
-<div class="quick-intro"><h2 id="quick-title">这件衣服卖多少钱？</h2><p>填进价和两个售价，先看每件差多少。</p></div>
+<section class="page active" id="page-pricing" data-empty="true">
+<div class="store-intro"><div><h1 id="store-question">这件货，卖多少？</h1><p>告诉我品名、进价和想卖的价格。</p></div>
+<button type="button" id="try-tag" class="sample-tag" aria-label="用短袖示例试算，进价12元，比较19元和29元">
+<span class="tag-name">短袖 <small>试算示例</small></span><span class="tag-cost">每件进价 <b>¥12</b></span>
+<span class="tag-prices">¥19 <small>或</small> ¥29</span><span class="tag-run">算算这件 <span aria-hidden="true">↗</span></span></button></div>
+<div class="pricing-layout"><section class="card chat-card">
+<div class="chat-head"><div><b id="thread-name">本次定价</b><div class="tiny" id="model-state">正在读取会话…</div></div><button class="btn ghost" id="reset">换一件商品</button></div>
+<div id="chat" class="chat" role="log" aria-label="定价对话" aria-live="polite"></div>
+<div class="composer"><label class="ask-label" for="message">问定价</label><div class="inputrow"><textarea id="message" rows="2" placeholder="例如：纯棉短袖进价 12 元，卖 19 还是 29？"></textarea><button class="btn" id="send">帮我定价</button></div>
+<div class="compose-tools"><button class="btn ghost" data-intake="tag">拍吊牌 / 进货单</button><button type="button" class="btn ghost" id="chat-voice">语音说</button><button class="btn ghost" id="chat-market">查这款的价格和评价</button></div>
+<span class="tiny" id="status" role="status">可以开始对话</span></div></section>
+<details id="analysis-drawer" class="workspace-fold" hidden><summary>查看定价报告与商品资料</summary><div class="side-stack">
+<div class="card report-card"><h3 id="report-heading" tabindex="-1">定价报告</h3><div id="report" class="muted tiny">录入商品后，会在这里比较各档售价。</div><div id="decision-panel" hidden><label>店主决定<select id="decision-price" aria-label="店主决定"></select></label>
+<button type="button" id="save-decision" class="btn secondary">记录决定</button><p id="decision-status" role="status"></p></div><button class="quick-link" data-goto="feedback">记录这次试用体验</button></div>
+<div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
+<div class="card"><h3>定价依据</h3><div id="evidence-result" class="tiny"></div></div>
+<div class="card"><h3>市场参考价</h3><div id="market-ref" class="tiny">尚未选择报价</div><div class="actions"><button class="btn secondary" data-goto="market">查商品报价</button><button class="btn ghost" id="clear-ref" hidden>移除报价</button></div></div>
+<details class="card ux-details"><summary>模型与数据说明</summary><div class="tiny">配置模型后，你发送的商品资料及最近对话会交给所配置的模型服务理解和解释。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></details>
+</div></details>
+<details id="other-tools" class="workspace-fold"><summary>更多工具</summary><div class="capture-tools">
+<button class="btn ghost" data-intake="manual">手工录入</button><button class="btn ghost" id="open-team">导入团队商品</button><button class="btn ghost" data-study>记录询价 / 试卖</button><button class="btn ghost" id="analyze">重新分析现有资料</button></div><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
+<div class="quick-intro"><h2 id="quick-title">成本速算</h2><p>比较两个标价扣掉进价后各剩多少。</p></div>
 <form id="quick-form"><div class="quick-fields">
 <label>每件进价（元）<input type="number" inputmode="decimal" min="0" max="10000000" step=".01" id="quick-cost" required placeholder="如 12"></label>
 <label>售价 A（元）<input type="number" inputmode="decimal" min=".01" max="10000000" step=".01" id="quick-a" required placeholder="如 19"></label>
@@ -84,21 +132,7 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <div class="quick-actions"><button class="quick-primary">比较两档售价</button><button type="button" class="quick-link" id="quick-example">看 19 / 29 元示例</button></div></form>
 <div id="quick-result" aria-live="polite" hidden><h3 id="quick-result-title"></h3><div class="quick-results"><div><span id="quick-price-a"></span><strong id="quick-margin-a"></strong></div><div><span id="quick-price-b"></span><strong id="quick-margin-b"></strong></div></div><p id="quick-detail"></p></div>
 <button type="button" id="quick-save" class="quick-link" hidden>带入当前定价会话 →</button><p id="quick-msg" role="status" hidden></p>
-</section>
-
-<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描或录入商品</button><button class="btn ghost" data-intake="voice">口述录入</button><button class="btn ghost" id="open-team">导入团队商品 JSON</button><button class="btn ghost" data-study>询价 / 预约 / 试卖</button><button class="btn ghost" id="chat-market">查这款的价格和评价</button></div>
-<div class="pricing-layout">
-<section class="card chat-card"><div class="chat-head"><div><b>定价AI</b><div class="tiny"><span id="model-state">正在读取模型配置…</span></div></div><button class="btn ghost" id="reset">新建会话</button></div>
-<div id="chat" class="chat"><div class="bubble bot">我可以帮你算一件衣服卖多少钱。告诉我进货价，或者直接问“这件 T 恤卖 19 还是 29 元？”</div></div>
-<div class="composer"><div class="inputrow"><textarea id="message" placeholder="描述商品、进货成本、数量或回答我的追问…"></textarea><button class="btn" id="send">发送</button></div><div class="actions"><button class="btn secondary" id="example">试试 19 元和 29 元</button><button class="btn secondary" id="analyze">用已有信息分析</button><span class="tiny" id="status">本地会话自动保存</span></div></div></section>
-<aside class="side-stack">
-<div class="card report-card"><h3 id="report-heading" tabindex="-1">定价报告</h3><div id="report" class="muted tiny">录入商品后，会在这里比较各档售价。</div><div id="decision-panel" hidden><label>店主决定<select id="decision-price" aria-label="店主决定"></select></label>
-<button type="button" id="save-decision" class="btn secondary">记录决定</button><p id="decision-status" role="status"></p></div><button class="quick-link" data-goto="feedback">记录这次试用体验</button></div>
-<div class="card"><h3>当前商品档案</h3><div id="profile" class="empty">等待输入商品信息</div></div>
-<div class="card"><h3>定价依据</h3><div id="evidence-result" class="tiny"></div></div>
-<div class="card"><h3>市场参考价</h3><div id="market-ref" class="tiny">尚未选择报价</div><div class="actions"><button class="btn secondary" data-goto="market">查商品报价</button><button class="btn ghost" id="clear-ref" hidden>移除报价</button></div></div>
-<details class="card ux-details"><summary>模型与数据说明</summary><div class="tiny">配置模型后，你发送的商品资料及最近对话会交给所配置的模型服务理解和解释。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></details>
-</aside></div>
+</section></details></div>
 </section>
 
 <section class="page" id="page-market">
@@ -148,14 +182,14 @@ button{touch-action:manipulation}.brand span{letter-spacing:.02em}.key-panel{pos
 <label id="line-wrap" hidden>选择本次录入的商品行<select id="scan-row"></select></label></div>
 <div id="voice-fields" hidden><label for="dictation">口述内容</label><textarea id="dictation" maxlength="2000" placeholder="例如：我卖短袖，进货价12元，卖19还是29元"></textarea><div class="actions"><button type="button" id="dictate" class="btn secondary">语音输入</button><button type="button" id="parse-voice" class="btn secondary">提取字段</button></div></div>
 <p class="tiny" id="intake-hint" role="status">核对商品行、币种和单位，只填写能确认的人民币金额。</p>
-<div class="field-grid">
+<details id="intake-check"><summary>核对或手动填写商品资料</summary><div class="field-grid">
 <label>商品名称<input id="fi-name" maxlength="80"></label><label>款号<input id="fi-style_code" maxlength="80"></label>
 <label>品牌<input id="fi-brand" maxlength="80"></label><label>面料 / 规格<input id="fi-spec" maxlength="80"></label>
 <label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label>数量（件）<input id="fi-quantity" type="number" min="1" step="1"></label>
 <label>吊牌标价（元）<input id="fi-tag_price" type="number" min="0" step="0.01"></label><label>包装、运费等（元/件）<input id="fi-other_variable_cost" type="number" min="0" step="0.01"></label>
 <label>渠道费率（%）<input id="fi-fee_rate_pct" type="number" min="0" max="99.99" step="0.01"></label><label>最低贡献（元/件）<input id="fi-min_unit_contribution" type="number" min="0" step="0.01"></label>
 <label>要比较的售价（元）<input id="fi-candidate_prices" placeholder="例如 19，29"></label><label>本次试卖目标<select id="fi-goal"><option value="">暂不指定</option><option value="orders">优先成交</option><option value="contribution">优先贡献</option></select></label>
-</div><div class="actions"><button id="confirm-intake" class="btn">确认并计算</button></div></form></dialog>
+</div></details><div class="actions"><button id="confirm-intake" class="btn">确认并计算</button></div></form></dialog>
 
 <dialog id="study-panel" class="key-panel field-panel"><form id="study-form">
 <div class="field-heading"><h2>记录顾客反馈</h2><button type="button" data-close="study-panel" class="btn ghost">关闭</button></div>
@@ -299,8 +333,14 @@ async function setMarketKey(clear) {
 $('save-haina').onclick=()=>setMarketKey(false);
 $('clear-haina').onclick=()=>setMarketKey(true);
 $('clear-ref').onclick=()=>setReference({clear:true});
-function bubble(text,who){const d=document.createElement('div');d.className='bubble '+who;d.textContent=text;$('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;}
-const welcome = $('chat').textContent.trim();
+function bubble(text,who){
+  const d=document.createElement('div');d.className='bubble '+who;
+  const lead=who==='bot' && text.match(/^([^。！？\n]{3,70}[。！？])\s*([\s\S]+)$/);
+  if(lead){const strong=document.createElement('strong');strong.textContent=lead[1];d.append(strong,document.createTextNode(lead[2]));}
+  else d.textContent=text;
+  $('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;
+}
+
 const memoryKey = 'pricepilot-agent-session-v1';
 function localHeaders(){
   const h={'Content-Type':'application/json'};
@@ -513,8 +553,13 @@ let lastAssistantIndex=-1;
 async function call(message,action='message',extra={}){
   if(busy)return;
   busy=true;
-  for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=true;
-  $('status').textContent=action==='message'?'正在理解这一轮…':'读取会话…';
+  for(const id of ['send','reset','analyze','try-tag','configure']) $(id).disabled=true;
+  let pendingBubble;
+  if(action==='message'){
+    $('page-pricing').dataset.empty='false';
+    bubble(message,'user');pendingBubble=$('chat').lastElementChild;
+  }
+  $('status').textContent=action==='message'?'正在核算，查询可用的参考资料…':'读取会话…';
   try{
     const res=await fetch('/api/agent/message',{method:'POST',headers:localHeaders(),body:JSON.stringify({session_id:sid,message,action,extra})});
     const data=await res.json();
@@ -522,7 +567,12 @@ async function call(message,action='message',extra={}){
     sid=data.session_id;
     try{localStorage.setItem(memoryKey,sid);}catch{}
     $('chat').replaceChildren();
-    if(!data.state.history.length)bubble(welcome,'bot');
+    const empty=!data.state.history.length;
+    $('page-pricing').dataset.empty=String(empty);
+    $('analysis-drawer').hidden=empty;
+    if(empty){$('analysis-drawer').open=false;$('other-tools').open=false;}
+    $('thread-name').textContent=data.state.product?.name ? data.state.product.name+' · 本次定价' : '本次定价';
+    $('send').textContent=empty?'帮我定价':'发送';
     lastAssistantIndex=data.state.history.length-1;
     data.state.history.forEach((turn,index)=>{
       bubble(turn.text,turn.role==='user'?'user':'bot');
@@ -531,28 +581,33 @@ async function call(message,action='message',extra={}){
     $('chat').scrollTop=$('chat').scrollHeight;
     if(message && $('message').value.trim()===message) $('message').value='';
     if(action==='reset'){ $('message').value='';clearQuick(); }
-    if(action==='reset'||action==='message') $('message').placeholder='描述商品，或直接问你要决定的事情…';
+    $('message').placeholder=empty?'例如：纯棉短袖进价 12 元，卖 19 还是 29？':'继续问这件货，例如：为什么先试这个价？';
     render(data);
     $('status').textContent=action==='feedback'?'这条反馈已保存到本机':action==='reset'?'已开启新会话':(data.state.history.length?'对话已保存到本机':'可以开始对话');
     return true;
-  }catch(e){$('status').textContent='请求失败 · '+e.message;return false;}
-  finally{busy=false;for(const id of ['send','reset','analyze','example','configure']) $(id).disabled=false;}
+  }catch(e){
+    if(pendingBubble){pendingBubble.remove();$('page-pricing').dataset.empty=String(!$('chat').childElementCount);if(!$('message').value)$('message').value=message;}
+    $('status').textContent='请求失败 · '+e.message;return false;
+  }
+  finally{busy=false;for(const id of ['send','reset','analyze','try-tag','configure']) $(id).disabled=false;}
 }
 $('send').onclick=()=>{const v=$('message').value.trim();if(v)call(v);};
 $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('send').click();}});
 $('analyze').onclick=()=>call('','analyze');
 $('reset').onclick=()=>call('','reset');
 $('chat-market').onclick=()=>call('帮我查这款的网上价格和商品评价');
-$('example').onclick=()=>{$('message').value='我卖短袖，进货价12元，包装和运费2元，平台抽成5%，每件至少留7元，卖19元还是29元？';$('message').focus();};
+$('try-tag').onclick=()=>call('试算示例：纯棉短袖进价12元，卖19还是29元？包装、运费和抽成还不知道，先帮我算。');
 const intakeKeys=['name','brand','style_code','spec','tag_price','unit_cost','quantity','other_variable_cost','fee_rate_pct','min_unit_contribution','candidate_prices','goal'];
 let draftLines=[],scanGeneration=0;
 const captureHint=t=>{$('intake-hint').textContent=t;};
 function clearFields(){intakeKeys.forEach(k=>{$('fi-'+k).value='';});}
 function fillDraft(d){
+  $('intake-check').open=true;
   clearFields();
   for(const k of intakeKeys)if(d[k]!=null)$('fi-'+k).value=Array.isArray(d[k])?d[k].join('，'):d[k];
 }
 function sourceChanged(){
+  $('intake-check').open=$('intake-source').value==='manual';
   scanGeneration++;draftLines=[];clearFields();
   $('photo-fields').hidden=!['tag','invoice'].includes($('intake-source').value);
   $('voice-fields').hidden=$('intake-source').value!=='voice';
@@ -597,12 +652,21 @@ $('scan-photo').onclick=async()=>{
   }catch(e){if(generation===scanGeneration)captureHint(e.message);}
   finally{$('scan-photo').disabled=false;$('confirm-intake').disabled=false;}
 };
+$('chat-voice').onclick=()=>{
+  $('message').focus();
+  if(window.PricePilotVoice){window.PricePilotVoice.start();return;}
+  $('status').textContent=isWindows?'按 Windows 键 + H，说完点发送。':'点键盘上的麦克风，说完点发送。';
+};
 $('dictate').onclick=()=>{
   const input=$('dictation');input.focus();
   if(window.PricePilotVoice){window.PricePilotVoice.start();return;}
   captureHint(isWindows?'光标已放到口述框。按 Windows 键 + H 开始听写，完成后点「提取字段」。':'点键盘上的麦克风开始口述，再点「提取字段」。');
 };
-window.pricePilotDictated=text=>{if($('intake-panel').open&&$('intake-source').value==='voice')$('dictation').value=text;};
+window.pricePilotDictated=text=>{
+  if(typeof text!=='string')return;
+  if($('intake-panel').open && $('intake-source').value==='voice')$('dictation').value=text;
+  else{$('message').value=[$('message').value.trim(),text].filter(Boolean).join(' ');$('message').focus();}
+};
 $('parse-voice').onclick=async()=>{try{const data=await capturePost('voice',{text:$('dictation').value});fillDraft(data.draft);captureHint('请核对口述字段，可直接改正金额。');}catch(e){captureHint(e.message);}};
 $('intake-form').onsubmit=async e=>{
   e.preventDefault();const fields={};
@@ -732,7 +796,7 @@ function initQuick(save) {
 const clearQuick=initQuick(async fields=>{
   if(busy)return '正在处理上一条资料，请稍后再试。';
   const ok=await call('','capture',{source:'manual',fields});
-  if(ok){$('report-heading').scrollIntoView({block:'start'});return '已带入本次会话。';}
+  if(ok){$('analysis-drawer').open=true;$('report-heading').scrollIntoView({block:'start'});return '已带入本次会话。';}
   return $('status').textContent;
 });
 async function trialRequest(action,payload){

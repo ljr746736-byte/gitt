@@ -80,6 +80,8 @@ def local_changes(text,product,pending):
         assign(product,"candidate_prices",m[1]+","+m[2],"user_input",m[0])
     else:
         trial = re.search(r"(?:如果卖|换成卖|试卖|改卖|卖到|只看)\s*"+NUM+r"\s*(?:元|块)",s)
+        if not trial and not product.get("candidate_prices"):
+            trial = re.search(NUM+r"\s*(?:元|块)(?:一件)?[，, ]*(?:会不会|是不是|卖得|卖|定得)?(?:太贵|贵不贵|贵了吗|贵吗|合适吗|值不值)",s)
         if trial:
             assign(product,"candidate_prices",trial[1],"user_input",trial[0])
     for phrase,goal in [("先试成交","orders"),("优先成交","orders"),("走量","orders"),("优先单件贡献","contribution"),("优先利润","contribution")]:
