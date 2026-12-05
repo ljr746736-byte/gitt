@@ -95,6 +95,42 @@ class MerchantDecisions(unittest.TestCase):
         self.assertIn("继续记录", self.say(trial.replace("100人","24人"))["reply"])
         self.assertIn("每人可能买多件", self.say(trial.replace("成交10件","10人付款"))["reply"])
 
+    def test_return_reconciliation_and_follow_up(self):
+        self.opening()
+        trial = "同等条件，19元档100人进店，成交20件，其中退了12件；29元档100人进店，成交5件。"
+        data = self.say(trial)
+        for expected in ("净售 8 件", "40.40", "72.75", "未扣退货运费"):
+            self.assertIn(expected, data["reply"])
+        self.assertEqual(data["report"]["recommendation"]["price"], 29)
+        changed = self.say("更正，19元那档共退了2件。")
+        self.assertIn("净售 18 件", changed["reply"])
+        self.assertEqual(changed["report"]["recommendation"]["price"], 19)
+        repeat = self.say("19元那档共退了2件。")
+        self.assertEqual(changed["reply"], repeat["reply"])
+
+    def test_already_net_and_reverse_order(self):
+        self.opening()
+        data = self.say("同等条件，29元档100人进店，成交5件；19元档100人进店，净售出8件（已扣退货12件）。")
+        self.assertIn("40.40", data["reply"])
+        self.assertEqual(data["report"]["recommendation"]["price"],29)
+
+    def test_unusable_returns_do_not_pick_a_price(self):
+        self.opening()
+        for note in ("退款12元", "退了21件", "退几件暂时不知道"):
+            with self.subTest(note=note):
+                data = self.say(f"同等条件，19元档100人进店，成交20件，{note}；29元档100人进店，成交5件。")
+                self.assertIsNone(data["report"]["recommendation"]["price"])
+                self.assertIn("件数", data["reply"])
+        data = self.say("同等条件，19元档100人进店，成交20件；29元档100人进店，成交5件。两档合计退了3件。")
+        self.assertIsNone(data["report"]["recommendation"]["price"])
+
+    def test_synthetic_trial_never_ranks_a_real_price(self):
+        self.opening()
+        data = self.say("这是模拟数据，同等条件，19元档100人进店，成交20件；29元档100人进店，成交5件。")
+        self.assertIn("仅作试算", data["reply"])
+        self.assertIsNone(data["report"]["recommendation"]["price"])
+        self.assertIn("仅作试算",self.say("明天该怎么做？")["reply"])
+
     def test_fitting_feedback_and_deposits(self):
         r=self.say("我店里短袖进价12元，标29元。昨天10人试穿，2人买，3人说贵，另外5人说尺码不合。明天要降到19元吗？")
         self.assertIn("20%",r["reply"]);self.assertIn("尺码",r["reply"])

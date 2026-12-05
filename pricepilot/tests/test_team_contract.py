@@ -67,3 +67,31 @@ class ContractTests(unittest.TestCase):
         changed["Product"]["product_id"]=changed["CostRecord"][0]["product_id"]="other"
         with self.assertRaises(ValueError):
             team_contract.confirm(product,evidence,{"payload":changed,"confirmed":True})
+
+    def test_purchase_quantity_is_not_on_hand_and_native_ids_do_not_mix(self):
+        native = {"Product":{"id":"s1","name":"短袖","purchase_quantity":20,"purchase_per_piece_yuan":12}}
+        draft = team_contract.preview(native)
+        self.assertNotIn("quantity",draft["fields"])
+        self.assertEqual(draft["trace"]["purchase_quantity"],20)
+        self.assertEqual(draft["trace"]["product_id"],"s1")
+        product,evidence = {},{}
+        team_contract.confirm(product,evidence,{"payload":native,"confirmed":True})
+        native["Product"]["id"]="s2"
+        with self.assertRaises(ValueError):
+            team_contract.confirm(product,evidence,{"payload":native,"confirmed":True})
+        self.assertEqual(team_contract.preview(self.data)["fields"]["other_variable_cost"],2)
+
+    def test_legacy_stock_migrates_only_if_imported(self):
+        for source in ("confirmed_team","confirmed_manual"):
+            state = {"product":{"quantity":20,"_sources":{"quantity":source}},
+                     "field_evidence":{"team_import":{"fields":["quantity"]}}}
+            from backend import dialogue_state
+            dialogue_state.initialize(state)
+            migrated=team_contract.migrate_purchase_quantity(state)
+            self.assertEqual(migrated,source=="confirmed_team")
+            if migrated:
+                self.assertNotIn("quantity",state["product"])
+                self.assertIsNone(state["field_states"]["quantity"]["value"])
+                self.assertEqual(state["field_evidence"]["team_import"]["purchase_quantity"],20)
+            else:
+                self.assertEqual(state["product"]["quantity"],20)
