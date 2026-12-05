@@ -1,4 +1,12 @@
-# 定价AI Windows 更新频道
+# 定价AI · 项目进度
+
+[查看每一步提交](https://github.com/ljr746736-byte/gitt/commits/windows-updates/) · [查看应用源码](pricepilot) · [下载免安装试算页](https://raw.githubusercontent.com/ljr746736-byte/gitt/windows-updates/try/PricePilot-Try.html)
+
+当前版本为 **1.6.0**。店主可以输入进价和两档售价，先看每件售价减去进价的金额，再进入完整定价会话。顾客口头愿意预约、实际登记和付款分别记录。试用反馈另外统计受邀人数、独立完成情况及下次使用意愿。以上功能已实现，真实门店反馈仍需现场采集。
+
+在 Windows 上，用 VS Code 打开本分支的 `PricePilot.code-workspace`。每完成一步，打开源代码管理，选择这一步的项目文件，填写改动说明，点击「提交」后会自动推送到当前分支。提交失败时查看 VS Code 的 Git 输出。队友刷新上方提交记录即可看到最新进展。
+
+## Windows 更新频道
 
 Windows 桌面程序在「设置 → 更新设置」显示当前版本，启动和运行期间每 30 分钟检查一次。用户可以关闭自动检查、手动检查、下载更新并重启。版本文件独立存放在当前 Windows 用户的数据目录，会话和报价库沿用原位置。安卓和 Vultr 网页入口沿用各自原有的运行方式。
 
