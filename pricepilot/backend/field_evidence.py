@@ -49,6 +49,9 @@ def capture(product, evidence, body):
         if product.get(key) and key in confirmed and product[key]!=confirmed[key]:
             raise ValueError("该字段与当前商品档案不同。另一款商品请先开启新会话。")
     for k,v in confirmed.items():
+        if source=="invoice" and k=="quantity":
+            evidence["invoice_quantity"]=v
+            continue
         if k in ("tag_price","spec"):
             product[k]=v
         else:
@@ -92,6 +95,11 @@ def candidates(inputs,evidence):
     if inputs.get("candidate_prices"): return inputs
     measured={s["price"] for s in evidence.get("observations",[]) if s["method"]!="reservation"}
     # When no owner-specified or tested prices exist, try the median of each comparable group.
+    if not measured:
+        from backend.retail_evidence import summarize
+        market = summarize(evidence)["reference"]
+        if market is not None:
+            measured.add(market)
     if not measured:
         from statistics import median
         for match,kind in {(q["match"],q["price_type"]) for q in evidence.get("quotes",[])}:

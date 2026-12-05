@@ -1,7 +1,7 @@
 """Translate a single garment and its chosen cost record into confirmed store inputs."""
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from backend import dialogue_state, field_evidence
+from backend import dialogue_state, field_evidence, retail_evidence
 
 
 def amount(value, label):
@@ -65,7 +65,7 @@ def preview(payload, index=0):
                 fields["other_variable_cost"] = total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
             else:
                 notes.append("每件附加成本保留未知；需补齐总运费、包装及其他费用，分摊运费还需件数。")
-    for name in ("ProductAttribute", "MarketQuote", "SalesObservation", "TrialPlan", "market_quotes", "sales_observations"):
+    for name in ("ProductAttribute", "TrialPlan"):
         if payload.get(name):
             notes.append(name + " 未计入此次商品成本导入。")
     fields = {k:float(v) if isinstance(v, Decimal) else v for k,v in fields.items()}
@@ -78,18 +78,25 @@ def preview(payload, index=0):
              "original_status":row.get("verification_status"),"original_date":row.get("purchase_date"),
              "is_simulated":any(flags) or product.get("data_source")=="simulated",
              "format":"李书赫服装导出" if native else "V0.3 商品契约"}
-    return {"fields":fields,"records":len(rows),"trace":trace,"notes":notes}
+    retail = retail_evidence.import_records(payload, product_id, trace["is_simulated"])
+    summary = retail_evidence.describe(retail_evidence.summarize({"imported_retail":retail}))
+    if summary:
+        notes.append(summary)
+    return {"fields":fields,"records":len(rows),"trace":trace,"notes":notes,"retail":retail}
 
 
 def migrate_purchase_quantity(state):
     evidence = state.get("field_evidence", {})
     trace = evidence.get("team_import", {})
     product = state.get("product", {})
-    if ("quantity" not in trace.get("fields", []) or "purchase_quantity" in trace
-            or product.get("_sources", {}).get("quantity") != "confirmed_team"):
+    source = product.get("_sources", {}).get("quantity")
+    if source == "confirmed_invoice":
+        evidence["invoice_quantity"] = product.get("quantity")
+    elif source == "confirmed_team" and "quantity" in trace.get("fields", []) and "purchase_quantity" not in trace:
+        trace["purchase_quantity"] = product.get("quantity")
+        trace["fields"].remove("quantity")
+    else:
         return False
-    trace["purchase_quantity"] = product.get("quantity")
-    trace["fields"].remove("quantity")
     dialogue_state.forget(product, "quantity")
     evidence.get("sources", {}).pop("quantity", None)
     dialogue_state.sync_facts(state["field_states"], product)
@@ -113,6 +120,7 @@ def confirm(product, evidence, extra):
     trace["fields"] = list(draft["fields"])
     trace["confirmed_at"] = field_evidence.timestamp()
     evidence["team_import"] = trace
+    evidence["imported_retail"] = draft["retail"]
     for key in draft["fields"]:
         product.setdefault("_sources", {})[key] = "confirmed_team"
         evidence["sources"][key]["source"] = trace["format"] + ("（模拟）" if trace["is_simulated"] else "（已核对）")

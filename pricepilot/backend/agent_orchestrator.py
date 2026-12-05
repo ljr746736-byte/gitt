@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import merchant_decisions, field_evidence, team_contract, sales_questions, market_chat, site_research, research_activity as activity
+from backend import shop_competition, merchant_decisions, photo_proof, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -112,6 +112,9 @@ def load_session(session_id: str) -> dict:
 def save_session(session_id: str, state: dict):
     now=_now()
     with _connect() as c:
+        proof=state.pop("_pending_photo",None)
+        if proof:
+            photo_proof.save(c,session_id,proof)
         c.execute("INSERT INTO sessions VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at",
                   (session_id,json.dumps(state,ensure_ascii=False),now,now))
 
@@ -248,12 +251,26 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     mode, status = "rules", ("本轮由本机处理 · 已配置 "+model if key else initial)
     evidence = state.get("field_evidence", {})
     label = ""
-    if action in ("capture","contract","observation","remove_observation"):
+    if action in ("capture","contract","shop_record","competition","observation","remove_observation"):
         evidence = state.setdefault("field_evidence",{})
         if action=="contract":
             label=team_contract.confirm(product,evidence,extra)
+        elif action=="competition":
+            evidence["competition_assumptions"]=extra
+            label="按这件商品的条件，比较两档售价的竞争情景"
+        elif action=="shop_record":
+            label=retail_evidence.add_manual(evidence,extra)
         elif action=="capture":
             label=field_evidence.capture(product,evidence,extra)
+            if extra.get("photo"):
+                key,mime,raw,metadata=photo_proof.prepare(extra["photo"],extra["source"],extra["fields"],
+                                                         extra.get("raw_text"),extra.get("original"))
+                photos=evidence.setdefault("photos",[])
+                if metadata not in photos:
+                    if len(photos)>=30:
+                        raise ValueError("当前商品已保存 30 张照片凭证")
+                    photos.append(metadata)
+                state["_pending_photo"]=(key,mime,raw)
         elif action=="observation":
             label=field_evidence.observation(evidence,extra)
         else:
@@ -332,7 +349,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         market_plan = None
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=bool(business or market_plan) or state.get("analysis_requested",False) or action in ("capture","contract","observation","remove_observation","refresh_evidence")
+    force=bool(business or market_plan) or state.get("analysis_requested",False) or action in ("capture","contract","shop_record","competition","observation","remove_observation","refresh_evidence")
     settlement = bool(inputs.get("coupon") and ("券" in text or re.search(r"承担|补给|出资|自己出", text)))
     unit_question = bool(inputs.get("candidate_prices") and inputs.get("unit_cost") is not None and
                          re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
@@ -478,6 +495,34 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         else:
             state["market_waiting"] = {"kinds": market_plan["kinds"]}
         reply = ((reply + "\n") if (business or settlement or unit_question or market_plan["deciding"] and inputs.get("candidate_prices")) and report else "") + market_result["text"]
+    retail = retail_evidence.summarize(evidence)
+    if retail["quotes"] or retail["sales"]:
+        if report:
+            report["retail_summary"] = {"reference":retail["reference"],"verified":retail["verified"],"receipts":retail["receipts"]}
+        if action=="message" and not business and re.search(r"对账|实收(是多少|多少|了多少)|导入的实收",text):
+            reply=retail_evidence.describe(retail)
+            if report:
+                report["business_answer"]=dict(type="receipts",title="已核对的门店记录",text=reply)
+        elif action in ("contract","shop_record") or (action=="message" and re.search(r"同款|行情|报价|对账|实收|定价|怎么卖|卖多少",text)):
+            reply += "\n" + retail_evidence.describe(retail)
+    if action=="competition" or (action=="message" and re.search(r"竞争情景|竞争试算",text)):
+        params=evidence.get("competition_assumptions")
+        if params:
+            answer=shop_competition.evaluate(inputs,params)
+        else:
+            answer=dict(type="competition",title="竞争情景",text="请在更多工具打开「比较竞争情景」，填写对手价和客群假设后可比较两档售价。")
+        reply=answer["text"]
+        if report:
+            report["business_answer"]=answer
+            report["recommendation"].update(price=None,basis="情景估算仍需用真实试卖复核。")
+    if action=="message" and re.search(r"调查结果|询价结果|问卷|支付意愿|愿买比例|哪档更愿意买",text):
+        poll=price_poll.Polls(DB_PATH).summary(sid,product)
+        reply=(reply+"\n" if business else "")+price_poll.report_text(poll)
+        if report:
+            report["poll"]=poll
+            if not business:
+                report["business_answer"]=dict(type="poll",title="顾客询价",text=reply)
+                report["recommendation"].update(price=None,basis="口头意愿仍需实付试卖验证。")
     if report and state.get("market_context"):
         report["market_lookup"] = state["market_context"]["result"]
     if label:
@@ -500,7 +545,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
 
 
 def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None, *, market_lookup=None, market_enabled=False, knowledge=None) -> dict:
-    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","observation","remove_observation"):
+    if action not in ("message", "analyze", "reset", "resume", "feedback","capture","contract","shop_record","competition","observation","remove_observation"):
         raise ValueError("未知的会话操作")
     if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
         raise ValueError("请输入 1 至 6000 个字符")
