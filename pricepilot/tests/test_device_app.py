@@ -17,6 +17,7 @@ PAGE = (Path(__file__).resolve().parents[1]/"frontend/ui-v1.html").read_text("ut
 
 class NativeEntryTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"PRICEPILOT_SERVICE_URL": ""}))
         self.addCleanup(patch.stopall)
         patch.object(agent_orchestrator, "DB_PATH", agent_orchestrator.DB_PATH).start()
         self.tmp = tempfile.TemporaryDirectory()
@@ -37,7 +38,7 @@ class NativeEntryTests(unittest.TestCase):
     def test_window_page_and_protected_local_routes(self):
         with self.client.open(self.entry) as res:
             html = res.read().decode()
-            self.assertIn("模型设置",html)
+            self.assertNotIn('type="password"',html)
             self.assertIn("window.pricePilotSession=",html)
             self.assertIn("frame-ancestors 'none'",res.headers["Content-Security-Policy"])
         for headers in [{"Content-Type":"application/json"},dict(self.headers,Origin="https://elsewhere.invalid")]:
@@ -55,33 +56,8 @@ class NativeEntryTests(unittest.TestCase):
         self.assertEqual(first["session_id"],resumed["session_id"])
         self.assertEqual(len(resumed["state"]["history"]),4)
 
-    def test_credential_is_ephemeral_and_never_echoed(self):
-        secret = "device-test-placeholder"
-        configured = self.post("/api/model",{"key":secret,"model":"test-model"})
-        self.assertTrue(configured["configured"])
-        self.assertNotIn(secret,str(configured))
-        self.assertEqual(native_host.gpt_dialogue.settings()[0],secret)
-        native_host.stop()
-        self.open_app()
-        self.assertFalse(native_host.gpt_dialogue.settings()[0])
-        with sqlite3.connect(Path(self.tmp.name)/"agent_sessions.sqlite3") as db:
-            self.assertNotIn(secret,"\n".join(db.iterdump()))
-
-    def test_verify_uses_requested_model_and_keeps_old_config_on_failure(self):
-        model,n="gpt-6.2-astra","demo-credential"
-        with patch.object(native_host.gpt_dialogue,"request_tool",return_value=([],"price","",model)) as verify:
-            result=self.post("/api/model",{"key":n,"verify":True})
-        self.assertEqual(result["verified_model"],model)
-        self.assertEqual(verify.call_args.args[-1],(n,model,"https://api.openai.com/v1"))
-        with patch.object(native_host.gpt_dialogue,"request_tool",side_effect=native_host.gpt_dialogue.ProviderError("401")):
-            with self.assertRaises(HTTPError) as error:
-                self.post("/api/model",{"key":"invalid","verify":True})
-        self.assertEqual(error.exception.code,502)
-        self.assertEqual(native_host.gpt_dialogue.settings()[0],n)
-
-    def test_invalid_model_and_removal(self):
-        with self.assertRaises(HTTPError) as err:
-            self.post("/api/model",{"key":"sample","model":"bad\nmodel"})
-        self.assertEqual(err.exception.code,400)
-        self.post("/api/model",{"key":"sample"})
-        self.assertFalse(self.post("/api/model",{"key":""})["configured"])
+    def test_key_entry_routes_removed(self):
+        for endpoint in ("/api/model", "/api/market/key"):
+            with self.assertRaises(HTTPError) as err:
+                self.post(endpoint, {"key":"test-only"})
+            self.assertEqual(err.exception.code,404)

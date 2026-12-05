@@ -59,12 +59,12 @@ class HainaContractTests(unittest.TestCase):
             self.assertIsNone(cny_amount(value))
 
     def test_knowledge_base_and_price_report_survive_restart(self):
-        with tempfile.TemporaryDirectory() as t, patch.dict("os.environ", {"SMZDM_API_KEY": ""}), \
+        with tempfile.TemporaryDirectory() as t, patch.dict("os.environ", {"SMZDM_API_KEY": "", "PRICEPILOT_SERVICE_URL": ""}), \
                 patch.object(agent_orchestrator, "DB_PATH", agent_orchestrator.DB_PATH):
             try:
                 native_host.start(t, "<head></head>")
                 device = native_host._active.device
-                device.handle("/api/market/key", {"key":"local-test-placeholder"})
+                device.market_key="local-test-placeholder"
                 with patch.object(haina, "_open", return_value=io.BytesIO(json.dumps(PRODUCT).encode())):
                     snapshot = device.handle("/api/market/search", {"kind":"product","query":"短袖"})["snapshot"]
                 with patch.object(haina, "lookup", return_value=[]):

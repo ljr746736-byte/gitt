@@ -70,7 +70,7 @@ class ChatMarket(unittest.TestCase):
         r=self.say("纯棉短袖")
         self.assertTrue(r["state"]["history"][-1]["market"]["needs_key"])
         self.assertEqual(self.lookup.call_count,0)
-        self.device.handle("/api/market/key",{"key":"test-only"})
+        self.device.market_key="test-only"
         r=self.say("帮我查「纯棉短袖」的评价")
         self.assertIn("尺码偏小",r["reply"])
         self.assertEqual(self.lookup.call_count,1)

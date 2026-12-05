@@ -99,7 +99,7 @@ class FieldEvidenceTests(unittest.TestCase):
     def test_vision_contract_multirow_and_no_credentials(self):
         image="data:image/jpeg;base64,"+base64.b64encode(b"\xff\xd8\xfftest").decode()
         args={"image":image,"mode":"cloud","source":"tag"}
-        with self.assertRaisesRegex(ValueError,"密钥"): scan.scan(args,("","vision","https://api.openai.com/v1"))
+        with self.assertRaisesRegex(ValueError,"共享图片识别暂未启用"): scan.scan(args,("","vision","https://api.openai.com/v1"))
         output={"rows":[{"name":"短袖","tag_price":59,"unit_cost":999},{"name":"裤子","tag_price":89}]}
         response={"output":[{"type":"message","content":[{"type":"output_text","text":json.dumps(output)}]}]}
         with patch.object(scan.gpt_dialogue,"urlopen",return_value=io.BytesIO(json.dumps(response).encode())) as call:
