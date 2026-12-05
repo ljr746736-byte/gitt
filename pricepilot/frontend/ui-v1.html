@@ -496,6 +496,12 @@ function render(data) {
     }
     for(const assumption of r.assumptions||[])entry(parameters,'tiny','试算假设 · '+assumption);
   }
+  if(r.business_answer?.type==='observed_trial'){
+    const price=r.business_answer.trial_price;
+    $('kpi-price').textContent=price==null?'待复核':'¥'+price;
+    if(r.parameters)box.append(parameters);
+    return;
+  }
   if(r.kind==='conditional'){
     entry(box,'section-title','基础定价报告');
     if(r.recommendation.price!=null){entry(box,'scenario-title','建议小批复测 ¥'+r.recommendation.price);$('kpi-price').textContent='¥'+r.recommendation.price;}
