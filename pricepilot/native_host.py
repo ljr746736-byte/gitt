@@ -13,9 +13,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from backend import agent_orchestrator as agent
-from backend import gpt_dialogue, haina, research_activity as activity
+from backend import gpt_dialogue, haina, shared_service, research_activity as activity
 from backend.market_knowledge import Knowledge
-from backend import capture_scan, team_contract, team_cost, decisions, photo_proof
+from backend import shop_portfolio, capture_scan, team_contract, team_cost, decisions, photo_proof
 from backend.price_poll import Polls
 from backend.guest_survey import GuestSurvey
 from backend.app_trials import AppTrials
@@ -38,13 +38,12 @@ class Device:
         self.guest = GuestSurvey(self.polls)
         self.knowledge = Knowledge(self.database)
         self.app_trials = AppTrials(self.database)
-        self.market_key = os.environ.get("SMZDM_API_KEY", "").strip()
+        self.market_key = shared_service.Service.configured(self.database)
         self.market_lock = threading.Lock()
         self.last_lookup = {}
         self.lock = threading.Lock()
-        self.key = ""
+        self.key = self.market_key
         self.model = MODEL
-        self.verified_model = None
         self.secret = secrets.token_urlsafe(32)
         self.page = html
         with sqlite3.connect(self.database) as db:
@@ -58,13 +57,6 @@ class Device:
     def market_request(self, path, payload):
         if path == "/api/market/status":
             return {"configured": bool(self.market_key)}
-        if path == "/api/market/key":
-            key = payload.get("key")
-            if not isinstance(key, str) or len(key) > 1024 or (key and not re.fullmatch(r"[!-~]+", key)):
-                raise ValueError("海纳密钥不能含有空格或换行")
-            with self.market_lock:
-                self.market_key = key
-            return {"configured": bool(key)}
         query = payload.get("query", "")
         if not isinstance(query, str) or len(query) > 160:
             raise ValueError("请输入 160 字以内的商品名称或款号")
@@ -97,8 +89,8 @@ class Device:
                 activity.emit("采用海纳的近期查询记录",query+" · "+kind)
                 return {"snapshot": old, "cached": True}
         if not self.market_key:
-            activity.emit("海纳密钥未连接",{"product":"商品报价","review":"商品评价","basic":"商品基础资料","deal":"优惠信息"}[kind])
-            return {"error": "请连接海纳密钥。", "missing_key": True, "snapshot": old, "cached": True}
+            activity.emit("共享比价服务暂未启用",{"product":"商品报价","review":"商品评价","basic":"商品基础资料","deal":"优惠信息"}[kind])
+            return {"error": "共享比价服务暂未启用。", "missing_key": True, "snapshot": old, "cached": True}
         try:
             with self.market_lock:
                 now = time.monotonic()
@@ -116,6 +108,8 @@ class Device:
             return {"error": str(exc), "snapshot": old, "cached": True}
 
     def handle(self, path, payload):
+        if path == "/api/portfolio/import":
+            return shop_portfolio.import_product(payload)
         if path == "/api/knowledge/search":
             query=payload.get("query","")
             if not isinstance(query,str) or len(query)>160: raise ValueError("请输入商品名或款号")
@@ -182,19 +176,6 @@ class Device:
                         raise ValueError("请选择知识库中已有的报价")
                     ref = self.price_history.reference(snapshot_id, index)
                 return agent.set_market_reference(sid, ref,payload.get("match"))
-            if path == "/api/model":
-                key, model = payload.get("key"), payload.get("model", MODEL)
-                if not isinstance(key,str) or len(key)>1024 or not key.isascii() and key:
-                    raise ValueError("请输入有效的 API Key")
-                if key and (not key.isprintable() or any(ch.isspace() for ch in key)):
-                    raise ValueError("密钥中包含空格或换行")
-                if not isinstance(model,str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}",model):
-                    raise ValueError("请检查模型名称")
-                observed = None
-                if key and payload.get("verify") is True:
-                    *_, observed = gpt_dialogue.request_tool({}, [], "我卖短袖。", (key,model,self.settings()[2]))
-                self.key, self.model, self.verified_model = key, model, observed
-                return {"configured":bool(key), "model":model, "verified_model":observed}
             if path == "/api/agent/decision":
                 sid=payload.get("session_id")
                 if not isinstance(sid,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}",sid):
@@ -215,8 +196,6 @@ class Device:
             result["report_id"]=decisions.report_id(result.get("report"))
             result["decision"]=decisions.public(decisions.latest(result["state"],result["report_id"]))
             result["state"].pop("decisions",None)
-            if action in ("resume","feedback","reset") and self.verified_model:
-                result["model_status"] = f"连接已验证 · {self.verified_model}（本次运行）"
             with sqlite3.connect(self.database) as db:
                 db.execute("INSERT OR REPLACE INTO last_opened VALUES(1,?)",(result["session_id"],))
             return result
@@ -279,7 +258,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.reply(403,{"error":"请从定价AI应用中操作"})
         try:
             size=int(self.headers.get("Content-Length",0))
-            if self.headers.get_content_type()!="application/json" or not 0<size<=(6400000 if urlsplit(self.path).path in ("/api/intake/scan","/api/agent/message") else 520000 if urlsplit(self.path).path=="/api/team/preview" else 65536):
+            if self.headers.get_content_type()!="application/json" or not 0<size<=(6400000 if urlsplit(self.path).path in ("/api/intake/scan","/api/agent/message") else 520000 if urlsplit(self.path).path in ("/api/team/preview","/api/portfolio/import") else 65536):
                 raise ValueError("消息格式或长度无效")
             payload=json.loads(self.rfile.read(size))
             if not isinstance(payload,dict):
