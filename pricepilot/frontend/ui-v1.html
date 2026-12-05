@@ -951,7 +951,7 @@ if (window.pricePilotWindowsUpdates) {
     $('update-current').textContent = v.current;
     $('update-automatic').checked = v.automatic;
     $('update-state').textContent = v.staged ? '版本 '+v.staged+' 已准备好，重启后生效。'
-      : v.available ? '发现新版本 '+v.available : v.checked ? '已是最新版本' : '尚未检查更新';
+      : v.available ? '发现新版本 '+v.available : v.checked && v.channel_version ? '本机 '+v.current+'，频道版本 '+v.channel_version : '尚未检查更新';
     $('update-notes').textContent = v.notes;
     $('update-apply').hidden = !v.available || !!v.staged;
     $('update-restart').hidden = !v.staged;
