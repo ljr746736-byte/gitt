@@ -44,3 +44,15 @@
 Windows 应用更新的发布流程见[更新频道说明](../README.md)。原 1.3 分支保留双端安装程序的构建工作流。
 
 安卓正式发布时可在构建机上设置 `PRICEPILOT_KEYSTORE`、`PRICEPILOT_STORE_PASSWORD`、`PRICEPILOT_KEY_ALIAS` 和 `PRICEPILOT_KEY_PASSWORD`，使用团队自己的签名。未提供时构建为使用本机调试证书签名的 release 演示包。不同签名不能直接覆盖安装。公开仓库仅包含签名后的安装包，签名私钥由构建者保管。
+
+## 1.7.4 店主经营测算
+
+店主可以连续问“29 元一天卖 10 件，换 19 元要卖几件才能追平”，再更正抽成。程序会从当前商品档案取进价、费用和费率，计算追平所需的整数件数。试算另一种优惠券承担方式时，正式约定保留在档案里。
+
+- 单件贡献按标价扣进价、逐件费用、商家承担的券额以及平台费。平台费按已知的券前或券后计费基数计算，沿用 PriceDesk 单件结算到分、半分进一分的约定。多件一单、退货运费及平台整单舍入须以实际结算单核对。
+- 降价追平件数为原价单件贡献乘以原档净销量，再除以新价单件贡献，向上取整。若新价贡献为零或负数，增加销量无法追平正的原档总贡献。缺少计费数据时保留未知。
+- 同款、同渠道且时段和促销条件可比时，用单件贡献乘以净成交件数再除以访客数，折算到每百名顾客。店主明确选择走量时比较每百人售出件数，先排除贡献非正或达不到店主底线的档位。沿用早期 PriceDesk 的样本提醒线（每档 100 位访客、5 件成交），作为继续试卖的参考。样本量本身不能证明因果关系。
+
+原始实现和团队引擎均可复核。[纪嘉瑞归档的 PriceDesk 比价和销量门槛](https://github.com/ljr746736-byte/gitt/blob/3f7dcbd0dc9bd5c791fa4f9cfbcde36c4081893f/history/pricedesk/src/ui/pricing.js) · [B 线试价原型](https://github.com/ljr746736-byte/gitt/blob/3f7dcbd0dc9bd5c791fa4f9cfbcde36c4081893f/demo/pricepilot/engine.py) · [团队定价引擎](https://github.com/sunhuizhangai-oss/price-pilot/blob/94b5668639333c14e19e7d37257eccc1979d5fc4/backend/pricing_engine/engine.py)
+
+执行 `python -m unittest discover -s tests` 可回归。用 `python tests/compare_pricedesk.py <原版pricing.js的路径>` 对照原包。安装 Playwright 和 Chromium 后，运行 `python tests/verify_merchant_update.py --output <验收目录> --video` 可从 1.7.3 正式界面建立会话，在本机测试频道完成升级，再用同一会话从店主角度验收。后者不使用个人模型或海纳密钥。

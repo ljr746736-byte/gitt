@@ -116,6 +116,7 @@ class WindowsUpdates:
         staged = max(pending, key=number, default=None)
         available = self.latest and number(self.latest["version"]) > number(self.current)
         return {"current":self.current, "automatic":self.automatic(), "checked":self.checked, "staged":staged,
+                "channel_version":self.latest["version"] if self.checked and self.latest else None,
                 "available":self.latest["version"] if available else None, "notes":self.latest["notes"] if available else ""}
 
     def handle(self, action, body):
