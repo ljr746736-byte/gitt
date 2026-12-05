@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+android {
+    namespace 'cn.pricepilot.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'cn.pricepilot.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    signingConfigs {
+        if (System.getenv('PRICEPILOT_KEYSTORE')) {
+            publishing {
+                storeFile file(System.getenv('PRICEPILOT_KEYSTORE'))
+                storePassword System.getenv('PRICEPILOT_STORE_PASSWORD')
+                keyAlias System.getenv('PRICEPILOT_KEY_ALIAS')
+                keyPassword System.getenv('PRICEPILOT_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            signingConfig (System.getenv('PRICEPILOT_KEYSTORE') ? signingConfigs.publishing : signingConfigs.debug)
+        }
+    }
+    sourceSets.main.assets.srcDirs = ['../../frontend']
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+chaquopy {
+    defaultConfig {
+        version = '3.12'
+        pip { install 'certifi==2025.11.12' }
+    }
+    sourceSets.getByName('main') {
+        srcDirs = ['../..']
+        include 'backend/**/*.py', 'native_host.py'
+    }
+}

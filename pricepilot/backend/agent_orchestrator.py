@@ -1,0 +1,222 @@
+"""Stateful shop-owner dialogue for the standalone PricePilot entry point."""
+from __future__ import annotations
+import json, re, sqlite3, uuid
+from pathlib import Path
+from datetime import datetime, timezone
+from copy import deepcopy
+from threading import Lock
+from backend import store_dialogue as store, gpt_dialogue as gpt
+
+_SESSION_LOCKS = [Lock() for _ in range(32)]
+
+DB_PATH = Path(__file__).resolve().parent.parent / "private" / "agent_sessions.sqlite3"
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+def _extract(text: str, state: dict) -> dict:
+    data = dict(state.get("product", {}))
+    text_clean=text.strip()
+    data.setdefault("unknown_fields", [])
+    # Clean legacy parser artifacts that may have been stored as literal unknown labels.
+    if data.get("brand") in {"未知","暂时未知","没有品牌","不详"}:
+        data.pop("brand", None)
+        if "brand" not in data["unknown_fields"]: data["unknown_fields"].append("brand")
+    if data.get("style_code") in {"未知","暂时未知","厂家款号暂时未知","不详"}:
+        data.pop("style_code", None)
+        if "style_code" not in data["unknown_fields"]: data["unknown_fields"].append("style_code")
+    # Explicitly unknown brand/style should remain null, not be captured as literal values.
+    brand_unknown = bool(re.search(r"(?:没有品牌|无品牌|品牌(?:暂时)?未知|品牌不详)", text_clean))
+    style_unknown = bool(re.search(r"(?:厂家款号|款号|货号|SKU)(?:暂时)?未知|没有(?:厂家)?款号", text_clean, re.I))
+    if brand_unknown:
+        data.pop("brand", None)
+        if "brand" not in data["unknown_fields"]: data["unknown_fields"].append("brand")
+    if style_unknown:
+        data.pop("style_code", None)
+        if "style_code" not in data["unknown_fields"]: data["unknown_fields"].append("style_code")
+
+    # Parse positive unit-cost statements such as “每件还有20元包装和运输费用”.
+    other_cost_patterns = [
+        r"每件(?:还有|另有|增加|包含)?\s*(\d+(?:\.\d+)?)\s*元\s*(?:的)?(?:包装|运输|运费|物流|其他变动成本)",
+        r"(?:其他变动成本|其他成本|包装费|运费|单件其他成本)\s*(?:每件|单件)?\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
+    ]
+    if any(term in text_clean for term in ["没有其他成本","没有其他变动成本","无其他成本","没有运费和包装","暂时没有其他成本"]):
+        data["other_variable_cost"] = 0.0
+        data.setdefault("_sources", {})["other_variable_cost"] = "user_confirmed_zero"
+    else:
+        for pattern in other_cost_patterns:
+            m = re.search(pattern, text_clean)
+            if m:
+                data["other_variable_cost"] = float(m.group(1))
+                data.setdefault("_sources", {})["other_variable_cost"] = "user_input"
+                break
+
+    patterns = {
+        "unit_cost": r"(?:拿货价|进货价|进价|成本价|(?<!其他)(?<!变动)成本)\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
+        "quantity": r"(?:进了|进货|数量|件数|库存)\s*(\d+)\s*(?:件|套|个)?",
+        "reference_price": r"(?:当前售价|参考售价|现在卖|售价)\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
+    }
+    for key, pattern in patterns.items():
+        m = re.search(pattern, text)
+        if m:
+            data[key] = float(m.group(1)) if key != "quantity" else int(m.group(1))
+            data.setdefault("_sources", {})[key] = "user_input"
+    if not brand_unknown:
+        brand = re.search(r"(?:品牌|牌子)\s*(?:是|为|叫|[:：])?\s*([\w\u4e00-\u9fff-]{2,30})", text)
+        if brand and brand.group(1) not in {"未知","不详","没有"}:
+            data["brand"] = brand.group(1)
+            data.setdefault("_sources", {})["brand"] = "user_input"
+            data["unknown_fields"] = [x for x in data["unknown_fields"] if x != "brand"]
+    if not style_unknown:
+        style = re.search(r"(?:款号|货号|SKU)\s*(?:是|为|叫|[:：])?\s*([\w-]{2,40})", text, re.I)
+        if style and style.group(1) not in {"未知","不详"}:
+            data["style_code"] = style.group(1)
+            data.setdefault("_sources", {})["style_code"] = "user_input"
+            data["unknown_fields"] = [x for x in data["unknown_fields"] if x != "style_code"]
+    clothing_terms=["羽绒服","夹克","卫衣","T恤","衬衫","裤子","裙子","外套","大衣"]
+    if any(term in text for term in clothing_terms):
+        data["name"]=next(term for term in clothing_terms if term in text)
+        data["category"]="服装"
+        data.setdefault("_sources", {})["name"]="user_input"
+    if not data.get("name") and text.strip():
+        # retain natural-language product description; do not infer missing specs
+        data["description"] = text[:500]
+    return data
+
+def _missing(product: dict) -> list[str]:
+    questions=[]
+    if not product.get("name"): questions.append("这件商品具体是什么品类或名称？")
+    if product.get("unit_cost") is None: questions.append("每件进货价是多少？")
+    if not product.get("quantity"): questions.append("这次进货多少件？")
+    unknown=set(product.get("unknown_fields", []))
+    if not product.get("brand") and not product.get("style_code") and not {"brand","style_code"}.issubset(unknown):
+        questions.append("有品牌或厂家款号吗？没有也可以回答暂时未知。")
+    if product.get("other_variable_cost") is None and "other_variable_cost" not in unknown:
+        questions.append("每件还有运费、包装等其他变动成本吗？没有可填0。")
+    return questions[:3]
+
+def _connect():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn=sqlite3.connect(DB_PATH)
+    conn.execute("""CREATE TABLE IF NOT EXISTS sessions(
+      session_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+    return conn
+
+def load_session(session_id: str) -> dict:
+    with _connect() as c:
+        row=c.execute("SELECT state_json FROM sessions WHERE session_id=?",(session_id,)).fetchone()
+    if row: return json.loads(row[0])
+    return {"product":{},"history":[],"status":"intake"}
+
+def save_session(session_id: str, state: dict):
+    now=_now()
+    with _connect() as c:
+        c.execute("INSERT INTO sessions VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at",
+                  (session_id,json.dumps(state,ensure_ascii=False),now,now))
+
+def _grounded(change, text):
+    field = change.get("field")
+    quote, value = change.get("quote"), change.get("value")
+    if not isinstance(field, str) or field not in gpt.FIELDS or not isinstance(value, str):
+        return False
+    if not isinstance(quote, str) or not quote.strip() or quote not in text:
+        return False
+    if value.lower() in {"unknown", "未知", "暂时未知", "不清楚"}:
+        return bool(re.search(r"未知|不清楚|不知道|不确定|撤回|记错|跳过", quote))
+    if field in {"name", "style_code", "brand"}:
+        return value.strip().casefold() in quote.casefold()
+    if field == "goal":
+        return True
+    digits = re.findall(r"-?\d+(?:\.\d+)?", store.normalize(quote))
+    parts = value.replace("，", ",").split(",")
+    try:
+        amounts = [float(n) for n in parts]
+        if not digits:
+            return amounts == [0] and bool(re.search(r"无|没有|免|零", quote))
+        return all(n in [float(d) for d in digits] for n in amounts)
+    except ValueError:
+        return False
+
+
+def _turn(sid, text, action, extra):
+    state = load_session(sid)
+    key, model, _ = gpt.settings()
+    initial = "已配置 " + model + "，发送消息后调用。" if key else "本地规则模式 · 尚未配置模型 Key"
+    if action in {"resume", "reset"}:
+        report = state.get("last_report")
+        return {"session_id": sid, "state": state, "ready": bool(report), "report": report,
+                "reply": "", "mode": "idle", "model_status": initial}
+
+    product = deepcopy(state.get("product", {}))
+    history = state.setdefault("history", [])
+    pending = state.get("pending", [])
+    tool_context = None
+    mode, status = "rules", initial
+    if text:
+        parsed = _extract(text, {"product": {}})
+        for k in ("name", "brand", "style_code", "unit_cost", "other_variable_cost", "quantity"):
+            if k in parsed:
+                store.assign(product, k, parsed[k], "user_input", text)
+        if 0 < parsed.get("reference_price", 0) <= 10000000:
+            product["reference_price"] = parsed["reference_price"]
+        for k in parsed.get("unknown_fields", []):
+            store.assign(product, k, None, "user_input", text)
+        store.local_changes(text, product, pending)
+        if key:
+            try:
+                changes, messages, call_id = gpt.request_tool(state.get("product", {}), history, text)
+                for change in changes:
+                    if _grounded(change, text):
+                        # Keep deterministic readings of explicit amounts in this turn, including fee sums.
+                        field = change["field"]
+                        if field in product and product.get("_quotes", {}).get(field) in (text,) and field=="other_variable_cost" and "包装" in text and "运费" in text:
+                            continue
+                        store.assign(product, change["field"], change["value"], "user_input_via_model", change["quote"])
+                tool_context = messages, call_id
+            except gpt.ProviderError as exc:
+                status = f"本轮使用本地规则 · {exc}"
+
+    missing = store.missing(product)
+    report = None if missing else store.report(product, extra)
+    questions = [store.QUESTIONS[k] for k in missing]
+    if report:
+        reply = store.summary(report)
+    else:
+        reply = "请再告诉我：" + "\n" + "\n".join(questions)
+        if all(k in product.get("unknown_fields", []) for k in missing):
+            reply = "这些数值还待核实，暂时无法给出有依据的售价。\n" + "\n".join(questions)
+    if tool_context:
+        result = {"facts": {k:v for k,v in product.items() if k in gpt.FIELDS}, "questions": questions}
+        if report:
+            result.update(recommendation=report["recommendation"], floor=report["simulation"]["price_floor"],
+                          candidates=[{k:v for k,v in x.items() if k!="scenarios"}
+                                      for x in report["simulation"]["candidate_results"]],
+                          evidence=report["evidence_notice"])
+        try:
+            reply = gpt.explain(*tool_context, result)
+            mode, status = "gpt", "本轮由 " + model + " 回复 · 定价由本地引擎计算"
+        except gpt.ProviderError as exc:
+            status = f"本轮使用本地计算结果 · {exc}"
+    if text:
+        history.append({"role":"user", "text":text, "at":_now()})
+    history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
+                    "model":model if mode=="gpt" else None})
+    state.update(product=product, pending=missing, last_report=report,
+                 status="analysis_ready" if report else "intake")
+    save_session(sid, state)
+    return {"session_id":sid,"reply":reply,"state":state,"ready":bool(report),
+            "report":report,"mode":mode,"model_status":status}
+
+
+def handle_message(session_id: str | None, message: str, action: str="message", extra: dict | None=None) -> dict:
+    if action not in ("message", "analyze", "reset", "resume"):
+        raise ValueError("未知的会话操作")
+    if not isinstance(message, str) or len(message)>6000 or (action=="message" and not message.strip()):
+        raise ValueError("请输入 1 至 6000 个字符")
+    if session_id is not None and (not isinstance(session_id,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}",session_id)):
+        raise ValueError("会话编号无效")
+    if extra is not None and not isinstance(extra,dict):
+        raise ValueError("附加参数必须是对象")
+    sid = str(uuid.uuid4()) if not session_id or action=="reset" else session_id
+    with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
+        return _turn(sid, message.strip(), action, extra or {})

@@ -14,3 +14,7 @@
 - 知识：对具体问题的回答及依据
 - 决策：团队做出的选择和原因
 - 模板：给其他项目复用的记录格式
+
+## 定价AI 应用
+
+[Windows 安装程序](releases/1.0/PricePilot-Windows-x64-Setup.exe) · [安卓 APK](releases/1.0/PricePilot-Android.apk) · [安装和开发说明](pricepilot/README.md)

@@ -1,0 +1,2 @@
+048cf85ab1907ebdb042b0f12a9314b120e5821d5d0d5d3d7e496090fd1cbdda  PricePilot-Android.apk
+418c6460af862a8da302c54b1363394438e9f0b9b805de089a7c7b4ac64d6134  PricePilot-Windows-x64-Setup.exe
