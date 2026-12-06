@@ -65,6 +65,28 @@ class ChatMarket(unittest.TestCase):
         self.assertIn("29 元高于这批报价",r["reply"])
         self.assertIn("24.9 元",r["reply"])
 
+    def test_market_lookup_in_same_turn_as_daily_markdown_decision(self):
+        self.lookup.side_effect = None
+        self.lookup.return_value = [{"title":f"保温杯 {i} 号","price":10+i,"price_type":"标价",
+                                    "source":"测试店","url":f"https://example.com/cup/{i}"} for i in range(20)]
+        question = ("我开了一家小店，准备卖保温杯。请用海纳查「保温杯」的商品报价，列出商品名称、价格和来源链接。"
+                    "我这款保温杯每个进价22元，包装2元，运费0元，平台抽成5%。现在卖49元，一天能卖10个。"
+                    "我想降到39元。按这两档售价，每卖一个各能剩多少钱？降价后一天至少要卖几个，才能跟现在一天赚得一样多？")
+        reply = self.say(question)
+        product = reply["state"]["product"]
+        self.assertEqual(product["name"], "保温杯")
+        self.assertNotIn("quantity", product)
+        turn = reply["state"]["history"][-1]
+        self.assertTrue(turn["summary"].startswith("建议先维持 49 元"))
+        for expected in ("22.55", "13.05", "225.50", "至少卖 18 件"):
+            self.assertIn(expected,turn["summary"])
+        self.assertNotIn("商品报价",turn["summary"])
+        self.assertIn("20条商品报价",turn["market"]["text"])
+        self.assertIn("向上取整",turn["calculation"])
+        again = self.say("为什么要这样定价？")
+        self.assertEqual(again["report"]["business_answer"]["required_units"],18)
+        self.assertEqual(self.lookup.call_count,1)
+
     def test_unit_math_and_rate_correction_return_without_waiting_for_either_provider(self):
         self.device.key="test-only"
         with patch.object(gpt_dialogue, "request_tool") as model:

@@ -316,6 +316,12 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if action == "message" and not merchant_question:
         prior = (state.get("last_report") or {}).get("business_answer", {})
         merchant_question = merchant_decisions.revise_trial(text, prior)
+        if not merchant_question and re.fullmatch(
+                r"(?:那|所以)?(?:到底|直接说|请问)?(?:卖多少(?:钱)?|定多少(?:钱)?|为什么(?:要)?这样定价|为什么(?:不降价)?|为啥(?:不降价)?)[？?。！\s]*", text):
+            last_question = next((t["text"] for t in reversed(history) if t["role"] == "user"), "")
+            previous = prior or merchant_decisions.parse(last_question) or {}
+            if previous.get("type") == "volume_threshold":
+                merchant_question = {k: previous[k] for k in ("type","old","units","new")}
     business = merchant_question or (sales_questions.parse(text) if action == "message" else None)
     hypothetical = merchant_decisions.hypothetical_coupon(text, bool(product.get("coupon"))) if action == "message" else None
     if hypothetical:
@@ -333,7 +339,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if business and business["type"] != "fit_feedback":
         # Extract other explicit facts but keep scenario and survey numbers outside the product record.
         pieces = re.split(r"[，,。；;！？?!]",facts)
-        facts = "，".join(p for p in pieces if re.search(r"进价|进货成本|包装|手续费|抽成|至少.{0,2}留|走量|优先成交|优先利润|优先单件贡献",p)
+        facts = "，".join(p for p in pieces if re.search(r"进价|进货成本|包装|运费|库存|手续费|抽成|至少.{0,2}留|走量|优先成交|优先利润|优先单件贡献",p)
                         and not sales_questions.VOLUME_PAIR.search(p))
     if action=="analyze" or analyze:
         state["analysis_requested"]=True
@@ -408,6 +414,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                     if _grounded(change, facts) and change["field"] not in choices:
                         # Keep deterministic readings of explicit amounts in this turn, including fee sums.
                         field = change["field"]
+                        if business and business["type"] == "volume_threshold" and field == "quantity" and not re.search(r"库存|现货|剩余|还剩|剩下",change["quote"]):
+                            continue
                         if (field in slots.ALIASES and ledger[field]["status"]!="pending" and
                                 not re.search(slots.ALIASES[field],change["quote"],re.I)):
                             continue
@@ -424,6 +432,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         named = shop_questions.ITEM_NAME.search(facts)
         if named:
             store.assign(product,"name",named[1].strip(),"user_input",named[0])
+        elif not product.get("name"):
+            named = re.search(r"(?:我这款|我这件|我的这款)([^，,。！？\s]{1,24}?)(?:每[件个只条双套盒瓶杯袋本台])?进价",facts)
+            if named:
+                store.assign(product,"name",named[1],"user_input",named[0])
     reference = state.get("market_reference")
     old_product = state.get("product", {})
     old_name = old_product.get("name") or ""
@@ -628,6 +640,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         if not actual_model:
             status = "本轮由本机核算 · " + ("情景假设" if response.get("simulated") else "店主提供的信息")
     market_result = None
+    price_and_market = False
     if market_plan:
         if market_plan["query"]:
             activity.emit("本轮查询",market_plan["query"]+" · "+"、".join(site_research.FACETS[k] for k in market_plan["kinds"]))
@@ -648,7 +661,20 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             state.pop("market_waiting", None)
         else:
             state["market_waiting"] = {"kinds": market_plan["kinds"]}
-        reply = ((reply + "\n") if (business or settlement or unit_question or market_plan["deciding"] and inputs.get("candidate_prices")) and report else "") + market_result["text"]
+        asks_own_price = re.search(r"我(?:该|应该)?卖多少|建议(?:卖|定价|定)多少|该定多少|怎么定价|我(?:该|应该)?怎么卖",text)
+        has_price = report and (report["recommendation"]["price"] is not None or inputs.get("candidate_prices"))
+        price_and_market = bool(report and (business or settlement or unit_question or asks_own_price or
+                                (market_plan["deciding"] or market_chat.PRICING.search(text)) and has_price))
+        if asks_own_price and report and not (has_price or business or settlement or block):
+            if inputs.get("unit_cost") is None:
+                reply = "先核对每件进货价，才能判断参考报价会不会让你亏钱。这件货进价多少？"
+            elif inputs.get("other_variable_cost") is None:
+                reply = "已记下进价。每件另付多少包装和运费？算进去后才能给你试卖价。"
+            elif inputs.get("fee_rate_pct") is None:
+                reply = "进货和逐件费用已经有了。你的销售渠道抽成多少？线下无抽成可以填 0。"
+            else:
+                reply = "卖一件，你至少希望留下多少钱付房租和人工？按这个目标就能算出试卖起价。"
+        reply = ((reply + "\n") if price_and_market else "") + market_result["text"]
     retail = retail_evidence.summarize(evidence)
     if retail["quotes"] or retail["sales"]:
         if report:
@@ -774,7 +800,16 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if market_result:
         history[-1]["market"] = {"items":market_result["items"],"needs_key":market_result.get("needs_key",False),
                                  "query":market_plan["query"],"kinds":market_plan["kinds"],"optional_key":market_result.get("optional_key",False),
-                                 "citations":market_result.get("citations",[])}
+                                 "citations":market_result.get("citations",[]),"text":market_result["text"]}
+        if price_and_market and market_result["text"]:
+            compact = reply.replace(market_result["text"], "", 1).strip()
+            if compact:
+                if not market_result["items"] and not market_result.get("citations") and market_plan["query"]:
+                    compact += "\n本次未取得可核对的市场资料，以上按店内数据测算。"
+                history[-1]["summary"] = compact
+    calculation = (report or {}).get("business_answer",{}).get("calculation")
+    if calculation:
+        history[-1]["calculation"] = calculation
     state.update(product=product, pending=[state["active_field"]] if state["active_field"] else [], last_report=report,
                  status="analysis_ready" if report else "intake")
     save_session(sid, state)

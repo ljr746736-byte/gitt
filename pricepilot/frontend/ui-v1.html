@@ -95,6 +95,8 @@ body{font-family:"Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
 #page-pricing[data-empty="false"] #analysis-drawer{grid-column:2;grid-row:1;margin:0}
 #analysis-drawer .side-stack{grid-template-columns:1fr}#analysis-drawer >summary{padding-top:0}
 #other-tools{grid-column:1 / -1}}
+@media(min-width:980px){#page-pricing[data-empty="false"] .pricing-layout:has(#analysis-drawer:not([open])){display:flex;flex-direction:column}
+#page-pricing[data-empty="false"] .pricing-layout:has(#analysis-drawer:not([open]))>*{width:100%}}
 .portfolio-panel{width:min(800px,95vw);max-height:89vh;overflow:auto;padding:0;background:#fafaf8;color:var(--ink)}
 .portfolio-panel .field-heading{position:sticky;top:0;z-index:1;background:#fafaf8;border-bottom:1px solid #d7dce5;padding:14px 20px}
 .portfolio-panel .field-heading h2{margin:0}.portfolio-body{padding:12px 20px 20px}.portfolio-panel h3{font-size:16px;margin:15px 0 7px}.portfolio-panel label{color:#37445a;margin:6px 0}
@@ -565,17 +567,25 @@ function addCitations(container, sources) {
     link.textContent=source.title || '查看出处';container.append(document.createTextNode(' '),link);
   }
 }
-function bubble(text,who,citations=[]){
+function readableFinding(text){
+  return text.replace(/^\s*[-*]\s+/,'').replace(/\*\*/g,'').trim();
+}
+function merchantReply(turn){
+  if(turn.summary)return turn.summary;
+  const citations=turn.market?.citations || [];
+  if(!citations.length)return turn.text;
+  const findings=new Set(citations.map(c=>c.text));
+  const lines=turn.text.split('\n').filter(line=>line.trim() && !findings.has(line) && line!=='什么值得买公开网页');
+  const advice=citations.find(c=>c.text.startsWith('建议：'));
+  const finding=citations.find(c=>c!==advice);
+  if(finding && !turn.market?.items?.length)lines.push(readableFinding(finding.text));
+  if(advice)lines.push(readableFinding(advice.text));
+  return lines.join('\n') || '查到的商品资料可在下方展开核对。';
+}
+function bubble(text,who){
   const d=document.createElement('div');d.className='bubble '+who;
   const lead=who==='bot' && text.match(/^([^。！？\n]{3,70}[。！？])\s*([\s\S]+)$/);
-  if(citations.length){
-    for(const line of text.split('\n')){
-      const row=document.createElement('div');row.textContent=line;
-      const cited=citations.find(c=>c.text===line);
-      if(cited)addCitations(row,cited.sources);
-      d.append(row);
-    }
-  }else if(lead){const strong=document.createElement('strong');strong.textContent=lead[1];d.append(strong,document.createTextNode(lead[2]));}
+  if(lead){const strong=document.createElement('strong');strong.textContent=lead[1];d.append(strong,document.createTextNode(lead[2]));}
   else d.textContent=text;
   const label=document.createElement('span');
   label.className='turn-label';label.textContent=who==='user'?'你的问题':'定价答复';
@@ -756,11 +766,7 @@ function render(data) {
   $('kpi-risk').textContent='待评估';
   if(!r){box.textContent='先试算或录入商品，这里会显示各档售价的依据。';return;}
   if(basis && basis.choice!=='defer')entry(box,'tiny','本次采用'+(basis.choice==='stated'?'整件总额':'明细合计')+' '+basis[basis.choice].toFixed(2)+' 元/件，抽成另计。');
-  marketEvidence(box,r.market_lookup);
-  if(r.quote_sources?.length)addCitations(box,r.quote_sources);
-  for(const c of r.market_lookup?.citations || []){
-    const row=entry(box,'scenario',c.text);addCitations(row,c.sources);
-  }
+  if(!latest?.market || r.quote_sources?.length)marketEvidence(box,latest?.market?null:r.market_lookup, r.quote_sources);
   if(r.business_answer){entry(box,'section-title',r.business_answer.title);entry(box,'scenario-line',r.business_answer.text);}
   const parameters=document.createElement('details');
   parameters.className='ux-details';
@@ -782,6 +788,13 @@ function render(data) {
   if(r.business_answer?.type==='observed_trial'){
     const price=r.business_answer.trial_price;
     $('kpi-price').textContent=price==null?'待复核':'¥'+price;
+    if(r.parameters)box.append(parameters);
+    return;
+  }
+  if(r.business_answer?.type==='volume_threshold'){
+    if(r.business_answer.required_units && r.business_answer.new<r.business_answer.old && r.business_answer.required_units>r.business_answer.units){
+      $('kpi-price').textContent='¥'+r.business_answer.old;
+    }
     if(r.parameters)box.append(parameters);
     return;
   }
@@ -826,20 +839,45 @@ function render(data) {
   $('kpi-risk').textContent=({high:'较高',medium:'关注'})[r.risks.overall_risk]||'待核验';
   $('overview-product').textContent=p.name+' · '+strong.textContent+' · 等待店主判断';
 }
-function marketEvidence(box,market) {
-  if(!market?.items?.length)return;
-  const details=document.createElement('details');
-  const summary=document.createElement('summary');summary.textContent='查看来源（'+market.items.length+'）';
-  details.append(summary);box.append(details);
-  for(const item of market.items){
+function marketEvidence(box,market,quoteSources=[],turn={}){
+  if(!market && !quoteSources?.length && !turn.calculation && !turn.activity?.length)return;
+  const view=timeline(box,false);
+  view.title.textContent='查看定价依据与来源';
+  const details=view.panel, sources=new Map();
+  const cite=(row,source)=>{
+    if(!/^https?:\/\//i.test(source?.url))return;
+    if(!sources.has(source.url))sources.set(source.url,{...source,number:sources.size+1});
+    row.append(document.createTextNode(' ['+sources.get(source.url).number+']'));
+  };
+  if(turn.calculation)entry(details,'scenario-line',turn.calculation);
+  for(const item of market?.items || []){
     const row=entry(details,'scenario','');
     entry(row,'scenario-title',item.title+' · '+item.detail);
     entry(row,'tiny',item.source+' · '+(item.cached?'历史记录':'查询于')+' '+new Date(item.checked_at).toLocaleString('zh-CN'));
     if(item.conditions)entry(row,'tiny',item.conditions);
-    if(/^https?:\/\//i.test(item.url)){
-      const link=document.createElement('a');
-      link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看原文';row.append(link);
+    cite(row,item);
+  }
+  const citations=market?.citations || [];
+  if(market?.text){
+    const cited=new Set(citations.map(c=>c.text));
+    for(const line of market.text.split('\n')){
+      if(line && !cited.has(line) && line!=='什么值得买公开网页')entry(details,'scenario-line',readableFinding(line));
     }
+  }
+  for(const c of citations){
+    const row=entry(details,'scenario-line',readableFinding(c.text));
+    for(const source of c.sources || [])cite(row,source);
+  }
+  for(const source of quoteSources || [])cite(entry(details,'scenario-line',source.title),source);
+  for(const event of turn.activity || []){
+    const row=document.createElement('li');row.textContent=event.title;
+    if(event.detail)entry(row,'tiny',event.detail);
+    cite(row,{url:event.url,title:event.title});view.list.append(row);
+  }
+  if(view.list.children.length)details.append(view.list);
+  for(const source of sources.values()){
+    const row=entry(details,'scenario-line','['+source.number+']');
+    addCitations(row,[source]);
   }
 }
 const portfolioPanel = $('portfolio-panel');
@@ -972,10 +1010,6 @@ function feedbackBar(turn,index){
     bar.append(sheet);
   }
   if(turn.portfolio){const edit=document.createElement('button');edit.className='btn secondary';edit.textContent='核对商品组合';edit.onclick=openPortfolio;bar.append(edit);}
-  if(turn.market){
-    marketEvidence(bar,turn.market);
-
-  }
   if(turn.mode==='gpt' && turn.model) entry(bar,'tiny',turn.model);
   for(const [value,label] of [['helpful','有帮助'],['missed','没答到']]){
     const btn=document.createElement('button');
@@ -1108,7 +1142,7 @@ async function call(message,action='message',extra={}){
     const empty=!data.state.history.length;
     $('page-pricing').dataset.empty=String(empty);
     $('analysis-drawer').hidden=empty||(!data.report && !data.state.product?.name);
-    if(!empty && $('analysis-drawer').dataset.shown!==sid){$('analysis-drawer').open=window.matchMedia('(min-width:980px)').matches;$('analysis-drawer').dataset.shown=sid;}
+    if(!empty && $('analysis-drawer').dataset.shown!==sid){$('analysis-drawer').open=false;$('analysis-drawer').dataset.shown=sid;}
     if(empty){$('analysis-drawer').open=false;$('other-tools').open=false;}
     $('thread-name').textContent=data.state.product?.name ? data.state.product.name+' · 本次定价' : '本次定价';
     $('send').textContent='发送问题';
@@ -1116,13 +1150,11 @@ async function call(message,action='message',extra={}){
     let question,answer;
     lastAssistantIndex=data.state.history.length-1;
     data.state.history.forEach((turn,index)=>{
-      const node=bubble(turn.text,turn.role==='user'?'user':'bot',turn.market?.citations || []);
+      const node=turn.role==='user'?bubble(turn.text,'user'):bubble(merchantReply(turn),'bot');
       if(turn.role==='user')question=node;
       else answer=node;
       if(turn.role==='assistant'){
-        if(turn.activity?.length){
-          const view=timeline($('chat'),false);turn.activity.forEach((event,i)=>showEvent(view,i,event));
-        }
+        marketEvidence($('chat'),turn.market,[],turn);
         feedbackBar(turn,index);
       }
     });

@@ -7,7 +7,7 @@ from backend.shop_questions import merchant_share, coupon_terms, blocking_questi
 
 PRICE = r"(\d{1,7}(?:\.\d{1,2})?)\s*(?:元|块)"
 COUNT = r"(\d{1,7})"
-BASE = re.compile(PRICE + r"(?:一件)?\s*(?:时|的话)?\s*(?:一天|每天|每日|昨天|日均|能|可)?\s*(?:能|可)?卖(?:出|了)?\s*" + COUNT + r"\s*件")
+BASE = re.compile(PRICE + r"(?:一件)?\s*(?:时|的话)?[，,\s]*(?:一天|每天|每日|昨天|日均)?\s*(?:能|可)?卖(?:出|了)?\s*" + COUNT + r"\s*[件个只条双套盒瓶杯袋本台]")
 TARGET = re.compile(r"(?:降(?:价)?到|改为|改卖|换成|改到|改成|试卖|降至|降为)\s*" + PRICE)
 EVEN = re.compile(r"(?:几|多少|多少件).{0,15}(?:一样|同样|相同|赚回|持平|追平|不亏|保本)|(?:持平|追平|一样多).{0,12}(?:几件|多少件)")
 QUOTED = re.compile(COUNT + r"\s*(?:个|位|名)?人(?:说|表示|口头)(?:.{0,14}?)(?:会买|愿意买|要买|想买)")
@@ -201,12 +201,16 @@ def evaluate(q, p, block):
     if new_unit <= 0:
         return result(q, "降价销量门槛", f"{new:g} 元每件贡献 {new_unit:.2f} 元，卖再多也追不回原档的 {target:.2f} 元。建议保留原价。")
     threshold = int((target / new_unit).to_integral_value(rounding=ROUND_CEILING))
-    text = (f"{old:g} 元一天卖 {units} 件，每件留 {old_unit:.2f} 元，一天共 {target:.2f} 元。"
-            f"改卖 {new:g} 元，每件留 {new_unit:.2f} 元，一天至少卖 {threshold} 件才能追平。"
-            f"在相近客流下小范围试价；实际净销量达不到 {threshold} 件就恢复 {old:g} 元。")
+    lead = f"建议先维持 {old:g} 元。" if new < old and threshold > units else ""
+    text = (lead + f"按 {old:g} 元卖，每件留 {old_unit:.2f} 元，一天卖 {units} 件共留 {target:.2f} 元，房租另算。"
+            f"改卖 {new:g} 元，每件留 {new_unit:.2f} 元，一天至少卖 {threshold} 件才能追平。")
+    if threshold > units:
+        text += f"这比现在每天多 {threshold-units} 件。"
     if p.get("quantity") is not None and p["quantity"] < threshold:
         text += f"当前只登记了 {p['quantity']} 件库存，还达不到这个门槛。"
-    return result(q, "降价销量门槛", text, required_units=threshold)
+    calculation = (f"原价每天留下 {old_unit:.2f} × {units} = {target:.2f} 元。"
+                   f"用 {target:.2f} 除以新价每件留下的 {new_unit:.2f}，向上取整为 {threshold} 件。两档均未扣房租等固定开支。")
+    return result(q, "降价销量门槛", text, required_units=threshold, calculation=calculation)
 
 
 def hypothetical_coupon(text, has_coupon):
