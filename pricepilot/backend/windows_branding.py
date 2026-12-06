@@ -70,7 +70,7 @@ def refresh_shortcuts(launcher, icon):
     try:
         result = subprocess.run(
             [str(powershell), "-NoProfile", "-NonInteractive", "-Command", _REFRESH_SHORTCUTS],
-            env={**os.environ, "PRICEPILOT_LINK_TARGET": str(launcher), "PRICEPILOT_LINK_ICON": str(icon)},
+            env={**os.environ, "PRICEPILOT_LINK_TARGET": str(launcher.resolve()), "PRICEPILOT_LINK_ICON": str(icon.resolve())},
             capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
         )
         notify = ctypes.windll.shell32.SHChangeNotify
