@@ -108,6 +108,29 @@ class Device:
             return {"error": str(exc), "snapshot": old, "cached": True}
 
     def handle(self, path, payload):
+        if path == "/api/market/check":
+            if not self.market_key:
+                return {"ok": False, "detail": "此版本未启用团队比价服务。"}
+            try:
+                with shared_service.chat_time_budget(45):
+                    rows = haina.lookup(self.market_key, "保温杯", "product", timeout=40)
+                priced = [r for r in rows if r.get("title") and r.get("price") and r.get("url")]
+                if not priced:
+                    return {"ok": False, "detail": "海纳响应中没有可核对的商品报价。"}
+                return {"ok": True, "detail": f"收到 {len(priced)} 条带来源的保温杯报价。"}
+            except (haina.HainaError, ValueError) as error:
+                return {"ok": False, "detail": str(error)}
+        if path == "/api/model/check":
+            if not self.key:
+                return {"ok": False, "detail": "此版本未启用团队 AI 服务。请检查应用内更新。"}
+            try:
+                with shared_service.chat_time_budget(45):
+                    _, _, _, model = gpt_dialogue.request_tool({}, [], "一家新店想试卖一个水杯，第一天应记录什么？", self.settings())
+                if not model:
+                    raise gpt_dialogue.ProviderError("团队服务没有返回模型名称。")
+                return {"ok": True, "detail": f"模型已实际应答 · {model}"}
+            except gpt_dialogue.ProviderError as error:
+                return {"ok": False, "detail": str(error)}
         if path == "/api/portfolio/import":
             return shop_portfolio.import_product(payload)
         if path == "/api/knowledge/search":

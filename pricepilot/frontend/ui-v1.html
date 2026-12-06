@@ -255,7 +255,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <div class="sidebar-foot">定价AI · 门店工作台</div>
 </aside>
 <div class="main">
-<header class="topbar"><div class="crumb">定价AI　/　<span id="crumb">新品定价</span></div><div class="topright"><span class="status"><i class="dot"></i> <span id="model-badge">本机模式</span></span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button></div></header>
+<header class="topbar"><div class="crumb">定价AI　/　<span id="crumb">新品定价</span></div><div class="topright"><span class="status"><i class="dot"></i> <span id="model-badge">正在读取</span></span><button hidden id="update-notice" class="update-notice"></button><button hidden id="app-settings" class="btn secondary">设置</button></div></header>
 <main class="content">
 <section class="page" id="page-overview">
 <div class="page-head"><div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
@@ -424,7 +424,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <label>观察条件<input id="study-note" maxlength="160" placeholder="例如 周六下午，店内，无促销"></label>
 </div><label class="update-line"><input type="checkbox" id="study-comparable" style="width:auto;display:inline"> 我确认各价格组的商品、渠道和促销条件可比</label><div class="actions"><button id="confirm-study" class="btn">保存本组并更新报告</button></div><p class="tiny" id="study-result" role="status"></p></form><div id="study-records"></div></dialog>
 
-<dialog id="settings-dialog" class="key-panel"><h2>设置</h2><div class="update-actions"><button id="settings-updates" class="btn secondary">更新设置</button><button id="settings-close" class="btn ghost">关闭</button></div></dialog>
+<dialog id="settings-dialog" class="key-panel"><h2>设置</h2><div class="update-actions"><button id="model-check" class="btn secondary">检测联网 AI</button><button id="settings-updates" class="btn secondary">更新设置</button><button id="settings-close" class="btn ghost">关闭</button></div><p id="model-check-result" role="status" aria-live="polite"></p><p id="market-check-result" role="status" aria-live="polite"></p></dialog>
 <dialog id="updates-dialog" class="key-panel"><h2>更新设置</h2><p>当前版本 <strong id="update-current">…</strong></p>
 <label class="update-line"><input id="update-automatic" type="checkbox">自动检查并提醒我有新版本</label>
 <p id="update-state" role="status" aria-live="polite"></p><p id="update-notes" class="sub update-notes"></p>
@@ -744,8 +744,10 @@ function render(data) {
   if(basis)$('kpi-cost').textContent=basis.choice==='defer'?'待核对':'¥'+basis[basis.choice].toFixed(2);
   const r=data.report, box=$('report');
   box.replaceChildren();
-  $('model-state').textContent=data.model_status;
-  $('model-badge').textContent=data.mode==='gpt'?'本轮使用 GPT':data.model_status?.startsWith('连接已验证')?'模型已连接':'本机模式';
+  const latest = [...(data.state.history || [])].reverse().find(t=>t.role==='assistant');
+  $('model-state').textContent=latest?.model_status || data.model_status;
+  $('model-badge').textContent=latest?.reply_badge || (latest?.mode==='gpt'?'GPT 已回答'
+      : latest?'本机处理':data.model_status?.includes('发送问题时连接')?'联网待调用':'本机试算');
   $('overview-product').textContent=p.name||'等待录入';
   $('kpi-price').textContent='—';
   $('kpi-risk').textContent='待评估';
@@ -769,8 +771,8 @@ function render(data) {
     }
     for(const assumption of r.assumptions||[])entry(parameters,'tiny','试算假设 · '+assumption);
   }
-  if(['poll','competition','receipts','cost_basis'].includes(r.business_answer?.type)){
-    $('kpi-price').textContent=r.business_answer.type==='receipts'?'待决策':'待试卖';
+  if(['poll','competition','receipts','cost_basis','cost_preview'].includes(r.business_answer?.type)){
+    $('kpi-price').textContent=r.business_answer.type==='cost_preview'?'试算':r.business_answer.type==='receipts'?'待决策':'待试卖';
     if(r.parameters)box.append(parameters);
     return;
   }
@@ -1033,7 +1035,7 @@ async function postWithDeadline(path,payload,onEvent){
   const controller=new AbortController();
   const headers=localHeaders();
   if(payload.action==='message' && window.ReadableStream && window.TextDecoder)headers.Accept='application/x-ndjson';
-  const timer=setTimeout(()=>controller.abort(),CHAT_RESPONSE_LIMIT_MS);
+  const timer=setTimeout(()=>controller.abort(),payload.extra?.online_wait || path==='/api/model/check' || path==='/api/market/check' ? 55000 : CHAT_RESPONSE_LIMIT_MS);
   try{
     const response=await fetch(path,{
       method:'POST',headers,body:JSON.stringify(payload),signal:controller.signal
@@ -1074,7 +1076,7 @@ async function call(message,action='message',extra={}){
     if(action==='message'){
       if(!sid)sid=newMessageId();
       const retry=retryTurn?.sid===sid && retryTurn.message===message;
-      extra={...extra,request_id:retry?retryTurn.id:newMessageId()};
+      extra={...extra,request_id:retry?retryTurn.id:newMessageId(),online_wait:/联网|网上查|查同款|查价|比价|查一下.{0,24}(?:价格|评价)|问(?:问)?(?:GPT|AI)/i.test(message)};
       retryTurn?.question?.remove();
       retryTurn?.notice?.remove();
       retryTurn=null;
@@ -1782,12 +1784,33 @@ $('trial-form').onsubmit=async e=>{
 };
 
 try{sid=localStorage.getItem(memoryKey);}catch{}
-if (window.pricePilotWindowsUpdates) {
-  const settings = $('settings-dialog'), panel = $('updates-dialog');
-  let updateState = null, working = false;
+{
+  const settings = $('settings-dialog');
+  $('settings-updates').hidden = !window.pricePilotWindowsUpdates;
+  $('model-check').onclick = async () => {
+    const button=$('model-check'), result=$('model-check-result'), market=$('market-check-result');
+    button.disabled=true;
+    result.textContent='GPT 正在回答一道示例题…';
+    market.textContent='海纳正在查一件商品…';
+    try {
+      await Promise.all([[result,'model','GPT'],[market,'market','海纳']].map(async ([row,api,label])=>{
+        try {
+          const data=await postWithDeadline('/api/'+api+'/check', {});
+          row.textContent=label+(data.ok?' 检测通过。':' 检测未通过。')+data.detail;
+        } catch(error) {
+          row.textContent=label+' 检测未完成。'+error.message;
+        }
+      }));
+    } finally {button.disabled=false;}
+  };
   $('app-settings').hidden = false;
   $('app-settings').onclick = () => settings.showModal();
   $('settings-close').onclick = () => settings.close();
+
+}
+if (window.pricePilotWindowsUpdates) {
+  const settings = $('settings-dialog'), panel = $('updates-dialog');
+  let updateState = null, working = false;
 
   function showUpdates() {
     if (settings.open) settings.close();

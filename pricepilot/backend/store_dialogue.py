@@ -45,6 +45,8 @@ def normalize(s):
 
 def assign(p,key,value,source,quote):
     if key not in FIELDS: return
+    if key == "other_variable_cost":
+        p.pop("_expense_parts", None)
     if value is None or str(value).strip().lower() in {"unknown","未知","暂时未知","不清楚"}:
         p.pop(key,None)
         if key not in p.setdefault("unknown_fields",[]): p["unknown_fields"].append(key)
@@ -142,6 +144,47 @@ def apply_corrections(product, s):
                 if field == "fee_rate_pct":
                     product.pop("invalid_fee", None)
 
+
+# A correction or a what-if about one unit cost. Keep compound questions on
+# the regular dialogue path so other explicit facts still get processed.
+_REVISION = re.compile(
+    r"(?:刚问了(?:老板|供应商)[, ]*|更正(?:一下)?[, ]*|确认[, ]*|确定[, ]*|那[, ]*)?"
+    r"(?P<trial>如果|要是|假如|假设)?(?:每件)?"
+    r"(?P<label>进价|进货价|进货成本|拿货价|包装和运费合计|附加费用合计|其他费用合计|包装费?|运费|物流费)"
+    r"(?:不是[ ]*\d+(?:\.\d{1,2})?(?:块钱?|元)?[, ]*(?:而是|是)|"
+    r"(?:(?:从|由)\d+(?:\.\d{1,2})?(?:块钱?|元)?)?(?:涨到|降到|变成|调到|改成|改为|更正为))"
+    r"(?P<value>\d{1,8}(?:\.\d{1,2})?)(?:块钱?|元)?"
+    r"(?:[, ]*(?:其他(?:都)?不变|其余不变|再算一次|重新算|每件(?:还能|能)?(?:留|剩)多少(?:钱)?|呢))*[?!.。 ]*"
+)
+
+def cost_revision(text, product):
+    match = _REVISION.fullmatch(normalize(text).replace(" ", ""))
+    if not match:
+        return None
+    label = match["label"]
+    amount = Decimal(match["value"])
+    field = "unit_cost" if label in ("进价","进货价","进货成本","拿货价") else "other_variable_cost"
+    result = dict(field=field, amount=float(amount), label=label, trial=bool(match["trial"]))
+    if amount > 10000000:
+        return {**result, "issue":"金额超过可录入范围，请核对每件金额。"}
+    if label not in ("包装","包装费","运费","物流费"):
+        return result
+    total = product.get(field)
+    parts = dict(product.get("_expense_parts") or {})
+    if not parts:
+        quote = normalize(product.get("_quotes", {}).get(field, ""))
+        for part, pattern in (("包装", r"包装费?"), ("运费", r"(?:运费|物流费)")):
+            old = re.search(pattern + r"\s*(?:为|是)?\s*" + NUM, quote)
+            if old:
+                parts[part] = float(old[1])
+    if total is None or sum((Decimal(str(v)) for v in parts.values()), Decimal(0)) != Decimal(str(total)):
+        return {**result, "issue":f"要按新{label}重算，请告诉我变更后每件包装、运费和其他附加费用合计多少元。"}
+    part = "包装" if label.startswith("包装") else "运费"
+    parts[part] = float(amount)
+    aggregate = sum(Decimal(str(v)) for v in parts.values())
+    if aggregate > 10000000:
+        return {**result, "issue":"逐件费用合计超过可录入范围，请核对金额。"}
+    return {**result, "amount":float(aggregate), "parts":parts}
 
 def missing(p):
     absent = [k for k in QUESTIONS if p.get(k) is None]

@@ -299,6 +299,13 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     history = state.setdefault("history", [])
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
+    revision = store.cost_revision(text, product) if action == "message" else None
+    if revision:
+        choices, analyze, facts = {}, False, ""
+        if not revision.get("issue") and not revision["trial"]:
+            store.assign(product, revision["field"], revision["amount"], "user_input", text)
+            if "parts" in revision:
+                product["_expense_parts"] = revision["parts"]
     merchant_question = merchant_decisions.parse(text) if action == "message" else None
     if action == "message" and not merchant_question:
         prior = (state.get("last_report") or {}).get("business_answer", {})
@@ -330,7 +337,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     focus, guidance, actual_model = None, "", None
     research = {}
     model_failure = None
-    mode, status = "rules", ("本轮由本机处理 · 已配置 "+model if key else initial)
+    mode, status = "rules", ("本轮按已知资料在本机处理" if key else initial)
     evidence = state.get("field_evidence", {})
     label = ""
     if action in ("capture","contract","shop_record","competition","observation","remove_observation"):
@@ -346,14 +353,14 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         elif action=="capture":
             label=field_evidence.capture(product,evidence,extra)
             if extra.get("photo"):
-                key,mime,raw,metadata=photo_proof.prepare(extra["photo"],extra["source"],extra["fields"],
+                photo_id,mime,raw,metadata=photo_proof.prepare(extra["photo"],extra["source"],extra["fields"],
                                                          extra.get("raw_text"),extra.get("original"))
                 photos=evidence.setdefault("photos",[])
                 if metadata not in photos:
                     if len(photos)>=30:
                         raise ValueError("当前商品已保存 30 张照片凭证")
                     photos.append(metadata)
-                state["_pending_photo"]=(key,mime,raw)
+                state["_pending_photo"]=(photo_id,mime,raw)
         elif action=="observation":
             label=field_evidence.observation(evidence,extra)
         else:
@@ -447,14 +454,14 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if action=="message" and inputs.get("unit_cost") is not None and inputs.get("candidate_prices"):
         activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
-                   if market_lookup and action=="message" and not local_math else None)
+                   if market_lookup and action=="message" and not local_math and not revision else None)
     if market_plan and evidence.get("imported_retail",{}).get("quotes") and re.search(r"导入|已存|档案里",text) and not re.search(r"联网|再查|刷新|最新",text):
         market_plan = None
     if merchant_question and market_plan and not re.search(r"查价|比价|搜|查一下|查同款|查.{0,12}(?:报价|评价)|网上|淘宝|京东",text):
         market_plan = None
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=bool(business or market_plan) or state.get("analysis_requested",False) or action in ("capture","contract","shop_record","competition","observation","remove_observation","refresh_evidence")
+    force=bool(business or market_plan or revision) or state.get("analysis_requested",False) or action in ("capture","contract","shop_record","competition","observation","remove_observation","refresh_evidence")
     settlement = bool(inputs.get("coupon") and ("券" in text or re.search(r"承担|补给|出资|自己出", text)))
     unit_question = bool(inputs.get("candidate_prices") and inputs.get("unit_cost") is not None and
                          re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
@@ -523,6 +530,14 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             reply="在可比时段记录客流、试穿、成交和单件贡献，只改变一个价格条件，再比较总贡献。"
         else:
             reply="先逐档比较售价扣进货、包装运费和平台费后的单件贡献，再按经营目标缩小候选范围。"
+    # Keep merchant-specific qualitative advice from the model. Amounts, stock
+    # claims, and follow-up questions remain grounded in the local ledger.
+    if (actual_model and focus == "method" and guidance and not specific and not business
+            and not settlement and not unit_question and not market_plan
+            and not re.search(r"[0-9０-９￥¥$%？?]|[零一二两三四五六七八九十百千]+(?:元|块|折|成|件|单)|"
+                              r"多少|几[件单元]|请(?:问|提供|告诉)|能否|是否|售价为|现价|销量为|必然|保证", guidance)):
+        reply = guidance.strip()[:350]
+        force = True
     if force and report and report["assumptions"] and not notices:
         reply+="\n已采用的假设："+"；".join(report["assumptions"])+"。"
     if report and force and report.get("sensitivity") and not specific and choices and all(
@@ -649,6 +664,30 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 reply=note+("\n"+retail_evidence.quote_details(retail["quotes"]) if retail["quotes"] and re.search(r"报价|同款|比价",text) else "")
         elif action=="contract" or requested_cost or (not business and not market_plan and not re.search(r"报价|问卷|行情",text) and re.search(r"费率|抽成|再算|重算",text)):
             reply=note if not block and not business else note+"\n"+reply
+    if revision:
+        frame = dict(inputs)
+        title = "成本变更试算" if revision["trial"] else "成本更正"
+        if revision.get("issue"):
+            reply = revision["issue"]
+        elif basis and basis["choice"] != "itemized":
+            reply = "当前商品按导入的整件总额或待核成本处理，请先核对成本明细再比较。"
+        else:
+            frame[revision["field"]] = revision["amount"]
+            label = slots.LABELS[revision["field"]]
+            reply = (f"按{label} {revision['amount']:g} 元试算，商品档案保留原值。" if revision["trial"]
+                     else f"已把{label}更新为 {revision['amount']:g} 元。")
+            needed = [slots.LABELS[k] for k in ("unit_cost","other_variable_cost","fee_rate_pct","candidate_prices")
+                      if frame.get(k) is None]
+            if block:
+                reply += block[1]
+            elif needed:
+                reply += dialogue_report.conditional_advice(dialogue_report.conditional(frame), frame, "price")
+            else:
+                reply += "、".join(f"卖 {price:g} 元每件留下 {store.contribution(frame,price):.2f} 元"
+                                   for price in frame["candidate_prices"]) + "，房租等固定开支另算。"
+        if report:
+            report["business_answer"] = dict(type="cost_preview" if revision["trial"] else "cost_revision",
+                                             title=title, text=reply)
     if model_failure and not actual_model:
         reply += "\n（本轮由本机回答，联网模型未返回可用答复。）"
     if label:
@@ -657,6 +696,9 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
+    history[-1]["reply_badge"] = ("GPT 已回答" if actual_model else "联网未完成" if model_failure
+                                    else "本机核算" if report else "本机处理")
+    history[-1]["model_status"] = status
     if activity.current() and activity.current().events:
         history[-1]["activity"]=list(activity.current().events)
     if market_result:
@@ -683,6 +725,6 @@ def handle_message(session_id: str | None, message: str, action: str="message", 
     with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
         if action == "message":
             from backend.shared_service import chat_time_budget
-            with chat_time_budget():
+            with chat_time_budget(45 if (extra or {}).get("online_wait") is True else None):
                 return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled, knowledge)
         return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled, knowledge)

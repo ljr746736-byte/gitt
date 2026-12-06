@@ -59,6 +59,18 @@ class SharedServiceTests(unittest.TestCase):
             self.assertEqual(lookup.call_args.args,("operator-market-test","短袖","product"))
         self.assertNotIn(b"operator-", (self.data/"shop"/"agent_sessions.sqlite3").read_bytes())
 
+    def test_operator_check_requires_a_real_answer_and_priced_result(self):
+        device = native_host._active.device
+        answer = dict(changes=[], focus="method", guidance="按同款记录试用后的退货原因。", model="fixture", research={})
+        with patch.object(self.srv.ops, "run", return_value=answer):
+            self.assertTrue(device.handle("/api/model/check", {})["ok"])
+            r = device.handle("/api/agent/message", {"message":"我想给试用装做调研，怎么避免只统计喜欢的人？"})
+            self.assertIn(answer["guidance"], r["reply"])
+        with patch.object(self.srv.ops, "run", return_value=[]):
+            self.assertFalse(device.handle("/api/market/check", {})["ok"])
+        with patch.object(self.srv.ops, "run", return_value=[dict(title="保温杯",price=29,url="https://example.org/cup")]):
+            self.assertTrue(device.handle("/api/market/check", {})["ok"])
+
     def test_global_limit_survives_restart_and_new_install_ids(self):
         from service.gateway import Limits
         for i in range(8):

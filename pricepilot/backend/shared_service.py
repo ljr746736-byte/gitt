@@ -7,6 +7,7 @@ from time import monotonic
 from http.client import HTTPSConnection, HTTPException
 import json
 import os
+import ssl
 import sqlite3
 import uuid
 from urllib.error import HTTPError, URLError
@@ -158,6 +159,12 @@ class Service:
         except HTTPError as exc:
             if exc.code == 429:
                 raise Unavailable("团队共享额度或调用频率已达上限，可稍后重试。") from None
-        except (URLError, HTTPException, OSError, ValueError, KeyError, TypeError):
+            if exc.code in (502, 503, 504):
+                raise Unavailable(f"团队服务返回 {exc.code}，请稍后重试或联系维护者检查上游服务。") from None
+        except URLError as exc:
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise Unavailable("未能验证团队服务器的 HTTPS 证书，请维护者核对服务地址和证书。") from None
+            raise Unavailable("这台设备未连上团队服务，请检查网络连接后重试。") from None
+        except (HTTPException, OSError, ValueError, KeyError, TypeError):
             pass
         raise Unavailable("共享服务暂时不可用，可稍后重试；本机试算仍可用。")

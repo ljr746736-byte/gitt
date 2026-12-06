@@ -40,6 +40,28 @@ class MerchantDecisions(unittest.TestCase):
         self.assertEqual(restored["report"]["parameters"]["fee_rate_pct"]["value"],8)
         self.assertEqual(self.threshold()["report"]["business_answer"]["required_units"],31)
 
+    def test_revised_purchase_price_is_saved_but_packing_what_if_is_not(self):
+        self.opening()
+        changed = self.say("进价不是12，是15，其他不变。")
+        self.assertIn("11.55", changed["reply"])
+        trial = self.say("如果包装涨到2块，其他不变呢？")
+        self.assertIn("10.55", trial["reply"])
+        restored = agent.handle_message(self.sid, "", "resume")["state"]
+        self.assertEqual(restored["product"]["other_variable_cost"], 1)
+        self.assertEqual(restored["product"]["unit_cost"], 15)
+
+    def test_adjusts_only_packing_and_keeps_freight(self):
+        self.say("短袖进价12元，包装1元，运费3元，抽成5%，卖19元或29元，每件剩多少钱？")
+        self.assertIn("10.55", self.say("包装涨到2块，其他不变。")["reply"])
+        self.assertIn("9.55", self.say("如果运费涨到4元呢？")["reply"])
+        self.assertEqual(self.say("包装降到1元。")["state"]["product"]["other_variable_cost"], 4)
+
+    def test_unsplit_expenses_need_a_new_total(self):
+        self.say("短袖进价12元，其他费用6元，抽成5%，卖19元或29元，每件剩多少钱？")
+        trial = self.say("如果包装涨到2块呢？")
+        self.assertIn("合计多少元", trial["reply"])
+        self.assertEqual(trial["state"]["product"]["other_variable_cost"], 6)
+
     def test_unknown_and_invalid_fee(self):
         self.say("短袖进价12元，包装和抽成我不知道，卖19或29元，先分析。")
         result=self.threshold()["report"]["business_answer"]
