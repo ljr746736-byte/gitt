@@ -13,7 +13,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend import capture_scan, gpt_dialogue as gpt, haina, research_activity as activity, site_research
+from backend import capture_scan, label_lookup, gpt_dialogue as gpt, haina, research_activity as activity, site_research
 
 
 def text(value, limit):
@@ -45,6 +45,8 @@ class Operations:
         if name == "market":
             return haina.lookup(self.market_key, text(data["query"],160), data["kind"])
         credentials = (self.gpt_key,self.model,"https://api.openai.com/v1")
+        if name == "label_search":
+            return label_lookup.web_lookup(text(data["query"],160), credentials)
         if name == "scan":
             return capture_scan.scan({"mode":"cloud","image":data["image"],"source":data["source"]},credentials)
         if name == "dialogue":
@@ -115,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         operation=self.path.removeprefix("/pricing/v1/")
-        if self.path!="/pricing/v1/"+operation or operation not in ("dialogue","market","scan","search","advice"):
+        if self.path!="/pricing/v1/"+operation or operation not in ("dialogue","market","scan","search","advice","label_search"):
             return self.reply(404,{})
         device=self.headers.get("X-PricePilot-Install","")
         if not re.fullmatch("[0-9a-f]{32}",device): return self.reply(400,{})

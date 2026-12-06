@@ -10,8 +10,8 @@ android {
         applicationId 'cn.pricepilot.app'
         minSdk 24
         targetSdk 35
-        versionCode 182
-        versionName '1.7.12'
+        versionCode 183
+        versionName '1.7.13'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     signingConfigs {
@@ -50,4 +50,8 @@ chaquopy {
         srcDirs = ['../..']
         include 'backend/**/*.py', 'native_host.py'
     }
+}
+
+dependencies {
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
 }

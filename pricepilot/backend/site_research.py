@@ -21,7 +21,7 @@ def site_url(value):
 def objects(values):
     return (v for v in values if isinstance(v,dict)) if isinstance(values,list) else ()
 
-def cited_lines(response):
+def cited_lines(response, accept_url=site_url):
     if response.get("status") != "completed" or not any(
             i.get("type")=="web_search_call" and i.get("status")=="completed" for i in objects(response.get("output"))):
         return []
@@ -42,7 +42,7 @@ def cited_lines(response):
                     if (a.get("type")=="url_citation" and
                             type(a.get("start_index")) is int and type(a.get("end_index")) is int and
                             offset<=a["start_index"]<a["end_index"]<=stop):
-                        if not site_url(a.get("url")):
+                        if not accept_url(a.get("url")):
                             outside=True
                             continue
                         sources[a["url"]]={"title":str(a.get("title") or "网页来源")[:80],"url":a["url"]}

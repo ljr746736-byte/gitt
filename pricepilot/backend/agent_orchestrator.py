@@ -411,6 +411,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     old_product = state.get("product", {})
     changed = any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand"))
     if changed and facts:
+        product.pop("barcode",None)
         product.pop("spec",None)
         product.pop("tag_price",None)
         evidence={}

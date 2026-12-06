@@ -259,7 +259,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <main class="content">
 <section class="page" id="page-overview">
 <div class="page-head"><div><h1>经营总览</h1><div class="sub">从商品、市场与经营数据中发现下一步决策。</div></div><button class="btn" data-goto="pricing">＋ 开始新品定价</button></div>
-<div class="capture-tools"><button class="btn secondary" data-intake="invoice">扫描吊牌 / 进货单</button><button class="btn ghost" data-intake="voice">口述录入</button></div>
+<div class="capture-tools"><button class="btn secondary" data-intake="tag">扫描商品标签 / 进货单</button><button class="btn ghost" data-intake="voice">口述录入</button></div>
 <div class="kpis">
 <div class="card"><div class="kpi-label">商品档案</div><div class="kpi-value" id="kpi-products">—</div><div class="kpi-note">当前会话已录入商品</div></div>
 <div class="card"><div class="kpi-label">本次单位成本</div><div class="kpi-value" id="kpi-cost">—</div><div class="kpi-note">以用户确认的成本为准</div></div>
@@ -395,18 +395,19 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <dialog id="intake-panel" class="key-panel field-panel">
 <form id="intake-form">
 <div class="field-heading"><h2>录入商品资料</h2><button type="button" class="btn ghost" data-close="intake-panel">关闭</button></div>
-<label>资料来源<select id="intake-source"><option value="invoice">进货单</option><option value="tag">商品吊牌</option><option value="voice">口述</option><option value="manual">手工录入</option></select></label>
-<div id="photo-fields"><label>单据照片<input type="file" id="doc-photo" accept="image/*"></label>
-<label><input type="checkbox" id="keep-proof" style="width:auto"> 核对后保留本机照片凭证</label><label>识别方式<select id="scan-mode"><option value="local">Windows 本机文字识别</option><option value="cloud">通过团队服务发送图片到 OpenAI</option></select></label>
-<button type="button" class="btn secondary" id="scan-photo">识别照片</button>
+<label>资料来源<select id="intake-source"><option value="invoice">进货单</option><option value="tag">商品吊牌 / 包装标签</option><option value="voice">口述</option><option value="manual">手工录入</option></select></label>
+<div id="photo-fields"><p class="tiny">选好照片后自动识别。查商品时只使用品名、品牌、型号、规格或条码。</p><label>拍照或选择标签、包装、进货单照片<input type="file" id="doc-photo" accept="image/*"></label>
+<label><input type="checkbox" id="keep-proof" style="width:auto"> 核对后保留本机照片凭证</label><label>识别方式<select id="scan-mode"><option value="local">本机文字识别（照片留在设备）</option><option value="cloud">联网上传照片识别（通过团队服务）</option></select></label>
+<button type="button" class="btn secondary" id="scan-photo">重新识别照片</button>
 <details id="raw-wrap" hidden><summary>查看识别原文</summary><pre id="raw-ocr"></pre></details>
 <label id="line-wrap" hidden>选择本次录入的商品行<select id="scan-row"></select></label></div>
 <div id="voice-fields" hidden><label for="dictation">口述内容</label><textarea id="dictation" maxlength="2000" placeholder="例如：我卖短袖，进货价12元，卖19还是29元"></textarea><div class="actions"><button type="button" id="dictate" class="btn secondary">语音输入</button><button type="button" id="parse-voice" class="btn secondary">提取字段</button></div></div>
+<section id="label-results" hidden aria-label="网上商品资料"><strong>网上商品资料</strong><p class="tiny" id="label-status" role="status"></p><div id="label-items"></div><button type="button" class="btn ghost" id="label-retry">按当前资料再查</button></section>
 <p class="tiny" id="intake-hint" role="status">核对商品行、币种和单位，只填写能确认的人民币金额。</p>
 <details id="intake-check"><summary>核对或手动填写商品资料</summary><div class="field-grid">
-<label>商品名称<input id="fi-name" maxlength="80"></label><label>款号<input id="fi-style_code" maxlength="80"></label>
-<label>品牌<input id="fi-brand" maxlength="80"></label><label>面料 / 规格<input id="fi-spec" maxlength="80"></label>
-<label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label><span id="qty-caption">当前库存（件）</span><input id="fi-quantity" type="number" min="1" step="1"></label>
+<label>商品名称<input id="fi-name" maxlength="80"></label><label>型号 / 货号<input id="fi-style_code" maxlength="80"></label>
+<label>品牌<input id="fi-brand" maxlength="80"></label><label>包装规格 / 材质<input id="fi-spec" maxlength="80"></label>
+<label>商品条码 / ISBN<input id="fi-barcode" inputmode="numeric" maxlength="20"></label><label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label><span id="qty-caption">当前库存（件）</span><input id="fi-quantity" type="number" min="1" step="1"></label>
 <label>吊牌标价（元）<input id="fi-tag_price" type="number" min="0" step="0.01"></label><label>包装、运费等（元/件）<input id="fi-other_variable_cost" type="number" min="0" step="0.01"></label>
 <label>渠道费率（%）<input id="fi-fee_rate_pct" type="number" min="0" max="99.99" step="0.01"></label><label>最低贡献（元/件）<input id="fi-min_unit_contribution" type="number" min="0" step="0.01"></label>
 <label>要比较的售价（元）<input id="fi-candidate_prices" placeholder="例如 19，29"></label><label>本次试卖目标<select id="fi-goal"><option value="">暂不指定</option><option value="orders">优先成交</option><option value="contribution">优先贡献</option></select></label>
@@ -588,7 +589,7 @@ function localHeaders(){
   if(window.pricePilotSession)h.Authorization='Bearer '+window.pricePilotSession;
   return h;
 }
-const fieldNames = {tag_price:'吊牌标价（元）',spec:'面料 / 规格',name:'商品', unit_cost:'每件进货成本（元）', quantity:'当前库存（件）', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'款号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
+const fieldNames = {barcode:'商品条码',tag_price:'吊牌标价（元）',spec:'规格 / 材质',name:'商品', unit_cost:'每件进货成本（元）', quantity:'当前库存（件）', other_variable_cost:'每件其他费用（元）', fee_rate_pct:'渠道抽成（%）', min_unit_contribution:'最低单件贡献（元）', candidate_prices:'候选价（元）', goal:'试卖目标', brand:'品牌', style_code:'型号 / 货号', reference_price:'参考售价', rent:'月房租（元）', usd_rate:'美元结算汇率', fixed_cost_per_unit:'每件固定成本分摊（元）'};
 function entry(parent, cls, content) {
   const el = document.createElement('div');
   el.className = cls;
@@ -681,7 +682,7 @@ function render(data) {
       entry(refBox,'scenario-title',gap===0?'建议价与参考报价相同':'建议价比参考报价'+(gap>0?'高':'低')+' ¥'+Math.abs(gap).toFixed(2));
     }
   } else refBox.textContent='尚未选择报价';
-  const autoQuery=[p.brand,p.name,p.style_code,p.spec].filter(Boolean).join(' ');
+  const autoQuery=[p.brand,p.name,p.style_code,p.spec].filter(Boolean).join(' ')||p.barcode||'';
   if(!$('market-query').value.trim()||$('market-query').value===$('market-query').dataset.suggested)$('market-query').value=autoQuery;
   $('market-query').dataset.suggested=autoQuery;
   const fields = Object.entries(fieldNames).filter(([k])=>p[k]!=null);
@@ -1152,8 +1153,80 @@ $('analyze').onclick=()=>call('','analyze');
 $('reset').onclick=()=>call('','reset');
 $('chat-market').onclick=()=>call('帮我查这款的网上价格和商品评价');
 $('try-tag').onclick=()=>call('试算示例：纯棉短袖进价12元，卖19还是29元？包装、运费和抽成还不知道，先帮我算。');
-const intakeKeys=['name','brand','style_code','spec','tag_price','unit_cost','quantity','other_variable_cost','fee_rate_pct','min_unit_contribution','candidate_prices','goal'];
-let draftLines=[],scanGeneration=0,parsedSpeech=null;
+const intakeKeys=['name','brand','style_code','barcode','spec','tag_price','unit_cost','quantity','other_variable_cost','fee_rate_pct','min_unit_contribution','candidate_prices','goal'];
+let draftLines=[],scanGeneration=0,lookupGeneration=0,parsedSpeech=null,scanState='empty',selectedCatalog=null;
+function clearLookup(){
+  lookupGeneration++;
+  $('label-results').hidden=true;$('label-items').replaceChildren();$('label-status').textContent='';
+  $('label-retry').disabled=false;
+}
+function resetPhoto(state){
+  scanGeneration++;draftLines=[];selectedCatalog=null;scanState=state;clearFields();clearLookup();
+  $('scan-row').replaceChildren();$('raw-ocr').textContent='';
+  $('line-wrap').hidden=$('raw-wrap').hidden=true;
+  $('scan-photo').disabled=state==='empty';$('confirm-intake').disabled=false;
+}
+function labelIdentity(){
+  const fields={};
+  for(const k of ['name','brand','style_code','barcode','spec']){
+    const v=$('fi-'+k).value.trim();if(v)fields[k]=v;
+  }
+  return fields;
+}
+async function lookupLabel(){
+  const fields=labelIdentity();clearLookup();
+  if(!fields.name&&!fields.style_code&&!fields.barcode)return;
+  const generation=lookupGeneration;
+  $('label-results').hidden=false;$('label-retry').disabled=true;
+  $('label-status').textContent='正在按商品标识查询，识别出的资料已经可以核对保存。';
+  try{
+    function appendItems(items){
+      for(const item of items){
+        const row=entry($('label-items'),'scenario-line','');
+        entry(row,'tiny',item.match);
+        const link=document.createElement('a');
+        if(/^https:\/\//i.test(item.url)){link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';}
+        link.textContent=item.title;row.appendChild(link);
+        entry(row,'tiny',[item.source,item.detail].filter(Boolean).join(' · '));
+        if(item.fields && item.fields.barcode===$('fi-barcode').value){
+          const use=document.createElement('button');use.type='button';use.className='btn ghost';use.textContent='使用这条商品资料';
+          use.onclick=()=>{
+            if(generation!==lookupGeneration||item.fields.barcode!==$('fi-barcode').value)return;
+            selectedCatalog={barcode:item.fields.barcode};
+            for(const k of ['name','brand','spec'])if(item.fields[k]){
+              $('fi-'+k).value=item.fields[k];selectedCatalog[k]=item.fields[k];
+            }
+            $('intake-check').open=true;use.disabled=true;captureHint('已带入条码一致的商品资料，核对后即可保存。');
+          };
+          row.appendChild(use);
+        }
+      }
+    }
+    let catalogNote='';
+    if(fields.barcode && validBarcode(fields.barcode)){
+      try{
+        const catalog=await capturePost('catalog',{barcode:fields.barcode},7000);
+        if(generation!==lookupGeneration)return;
+        appendItems(catalog.items);catalogNote=catalog.note;
+        const record=catalog.items[0]?.fields;
+        if(record){
+          for(const key of ['name','brand','spec'])if(record[key])fields[key]=record[key];
+          $('label-status').textContent='已匹配条码，还在查网上报价。';
+        }
+      }catch{if(generation!==lookupGeneration)return;catalogNote='条码目录暂时连不上';}
+    }
+    const result=await capturePost('lookup',{fields},24000);
+    if(generation!==lookupGeneration)return;
+    appendItems(result.items);
+    $('label-status').textContent=[result.query?'查询词 '+result.query:'',catalogNote,result.note].filter(Boolean).join('。');
+  }catch(e){if(generation===lookupGeneration)$('label-status').textContent='网上查询未完成。'+e.message;}
+  finally{if(generation===lookupGeneration)$('label-retry').disabled=false;}
+}
+$('label-retry').onclick=lookupLabel;
+$('intake-check').addEventListener('input',e=>{
+  if(!['fi-name','fi-brand','fi-style_code','fi-barcode','fi-spec'].includes(e.target.id)||$('intake-source').value!=='tag')return;
+  clearLookup();$('label-results').hidden=false;$('label-status').textContent='商品标识已修改，可按当前资料重新查询。';
+});
 const captureHint=t=>{$('intake-hint').textContent=t;};
 function clearFields(){intakeKeys.forEach(k=>{$('fi-'+k).value='';});}
 function fillDraft(d){
@@ -1164,50 +1237,161 @@ function fillDraft(d){
 function sourceChanged(){
   $('qty-caption').textContent=$('intake-source').value==='invoice'?'采购件数（不计作库存）':'当前库存（件）';
   $('intake-check').open=$('intake-source').value==='manual';
-  scanGeneration++;draftLines=[];parsedSpeech=null;clearFields();
+  resetPhoto('empty');parsedSpeech=null;
   $('photo-fields').hidden=!['tag','invoice'].includes($('intake-source').value);
   $('voice-fields').hidden=$('intake-source').value!=='voice';
   $('line-wrap').hidden=$('raw-wrap').hidden=true;$('doc-photo').value='';
-  captureHint($('intake-source').value==='voice'?'说完可直接点「确认并计算」。也可以先提取字段，核对金额。':'核对商品行、币种和单位，再确认写入档案。空白字段会保留原值。');
+  captureHint($('intake-source').value==='voice'?'说完可直接点「确认并计算」。也可以先提取字段，核对金额。':$('intake-source').value==='manual'?'填写已知资料即可保存。':'拍清商品名称、型号或条码，选图后会自动带入可读字段。');
 }
 $('intake-source').onchange=sourceChanged;
 const isWindows=/Windows/i.test(navigator.userAgent);
-if(!isWindows){$('scan-mode').querySelector('option[value="local"]').disabled=true;$('scan-mode').value='cloud';}
+
 document.querySelectorAll('[data-intake]').forEach(b=>b.onclick=()=>{
-  $('intake-form').reset();if(!isWindows)$('scan-mode').value='cloud';
+  $('intake-form').reset();
   $('intake-source').value=b.dataset.intake||'invoice';sourceChanged();$('intake-panel').showModal();
 });
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-$('intake-panel').addEventListener('close',()=>{scanGeneration++;$('doc-photo').value='';$('raw-ocr').textContent='';draftLines=[];});
-async function photoData(file){
-  if(!file||!file.type.startsWith('image/')||file.size>25*1024*1024)throw Error('请选择小于 25 MB 的照片。');
+$('intake-panel').addEventListener('close',()=>{resetPhoto('empty');$('doc-photo').value='';});
+// EAN/UPC has four alternating bar/space widths per digit, totalling seven modules.
+const eanWidths=['3211','2221','2122','1411','1132','1231','1114','1312','1213','3112'];
+const eanParity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function validBarcode(code){
+  if(!/^(?:\d{8}|\d{12,14})$/.test(code)||/^(\d)\1+$/.test(code))return false;
+  return [...code].reverse().reduce((n,d,i)=>n+Number(d)*(i%2?3:1),0)%10===0;
+}
+function decodeRetailRuns(runs){
+  function equalBars(start,count){
+    const bars=runs.slice(start,start+count);
+    return bars.length===count && Math.max(...bars)<=2.1*Math.min(...bars);
+  }
+  function digit(start,allowG){
+    const bars=runs.slice(start,start+4),unit=bars.reduce((a,b)=>a+b,0)/7;
+    let best=null,error=1.55;
+    for(let d=0;d<10;d++)for(const parity of allowG?['L','G']:['L']){
+      const pattern=eanWidths[d];
+      const diff=bars.reduce((n,b,i)=>n+Math.abs(b/unit-Number(pattern[parity==='L'?i:3-i])),0);
+      if(diff<error){error=diff;best={d,parity};}
+    }
+    return best;
+  }
+  for(let start=1;start+42<runs.length;start+=2){
+    if(!equalBars(start,3)||runs[start-1]<3*runs[start])continue;
+    for(const count of [6,4]){
+      const middle=start+3+count*4,end=middle+5+count*4;
+      if(end+3>=runs.length||!equalBars(middle,5)||!equalBars(end,3)||runs[end+3]<3*runs[end])continue;
+      let left='',right='',parities='';
+      for(let i=0;i<count;i++){
+        const a=digit(start+3+i*4,count===6),b=digit(middle+5+i*4,false);
+        if(!a||!b)break;
+        left+=a.d;right+=b.d;parities+=a.parity;
+      }
+      if(left.length!==count)continue;
+      const lead=count===6?eanParity.indexOf(parities):'';
+      if(lead===-1)continue;
+      const code=String(lead)+left+right;
+      if(validBarcode(code))return code;
+    }
+  }
+  return '';
+}
+async function photoBarcode(canvas){
+  // Native detectors can also read rotated codes. The scanline fallback covers
+  // straight EAN-8, EAN-13 and UPC-A on WebViews without BarcodeDetector.
+  if(typeof BarcodeDetector!=='undefined'){
+    try{
+      const formats=(await BarcodeDetector.getSupportedFormats()).filter(f=>['ean_8','ean_13','upc_a','itf'].includes(f));
+      if(formats.length){
+        const codes=[...new Set((await new BarcodeDetector({formats}).detect(canvas)).map(x=>x.rawValue).filter(validBarcode))];
+        if(codes.length)return codes.length===1?codes[0]:'';
+      }
+    }catch{}
+  }
+  const {width:w,height:h}=canvas,pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
+  const counts=new Map();
+  for(const vertical of [false,true]){
+    const size=vertical?h:w,cross=vertical?w:h;
+    for(let j=1;j<32;j++){
+      const pos=Math.floor(cross*j/32),values=new Uint8Array(size);
+      let min=255,max=0;
+      for(let i=0;i<size;i++){
+        const offset=4*(vertical?i*w+pos:pos*w+i);
+        const v=(pixels[offset]+2*pixels[offset+1]+pixels[offset+2])>>2;
+        values[i]=v;min=Math.min(min,v);max=Math.max(max,v);
+      }
+      if(max-min<60)continue;
+      let light=true;const runs=[0],threshold=(min+max)/2;
+      for(const v of values){
+        if((v>=threshold)!==light){runs.push(0);light=!light;}
+        runs[runs.length-1]++;
+      }
+      if(!light)runs.push(0);
+      const code=decodeRetailRuns(runs)||decodeRetailRuns(runs.reverse());
+      if(code)counts.set(code,(counts.get(code)||0)+1);
+    }
+  }
+  const confirmed=[...counts.keys()].filter(code=>counts.get(code)>=2);
+  return confirmed.length===1?confirmed[0]:'';
+}
+
+async function photoData(file,withBarcode=false){
+  if(!file||file.size>25*1024*1024)throw Error('请选择小于 25 MB 的照片。');
   const image=new Image();const uri=await new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>bad(Error('图片读取失败'));r.readAsDataURL(file);});
-  image.src=uri;await image.decode();
+  image.src=uri;try{await image.decode();}catch{throw Error('读不到这张图片。请选 JPG、PNG 或 WebP，或用相机重新拍照。');}
   const ratio=Math.min(1,2200/Math.max(image.width,image.height));
   const c=document.createElement('canvas');c.width=Math.max(1,Math.round(image.width*ratio));c.height=Math.max(1,Math.round(image.height*ratio));
   const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);
-  const jpg=c.toDataURL('image/jpeg',.86);if(jpg.length>5900000)throw Error('照片过大，请裁剪到商品行。');return jpg;
+  const jpg=c.toDataURL('image/jpeg',.86);if(jpg.length>5900000)throw Error('照片过大，请裁剪到商品行。');return withBarcode?{image:jpg,barcode:await photoBarcode(c)}:jpg;
 }
-async function capturePost(route,payload){
-  const r=await fetch('/api/intake/'+route,{method:'POST',headers:localHeaders(),body:JSON.stringify(payload)});
-  const data=await r.json();if(!r.ok)throw Error(data.error||'读取失败');return data;
-}
-$('doc-photo').onchange=()=>{scanGeneration++;draftLines=[];clearFields();$('line-wrap').hidden=$('raw-wrap').hidden=true;};
-$('scan-row').onchange=()=>fillDraft(draftLines[Number($('scan-row').value)]||{});
-$('scan-photo').onclick=async()=>{
-  const generation=++scanGeneration;
+async function capturePost(route,payload,timeout=33000){
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
   try{
-    $('scan-photo').disabled=true;$('confirm-intake').disabled=true;captureHint('正在识别照片…');
-    const data=await capturePost('scan',{source:$('intake-source').value,mode:$('scan-mode').value,image:await photoData($('doc-photo').files[0])});
+    const r=await fetch('/api/intake/'+route,{method:'POST',headers:localHeaders(),body:JSON.stringify(payload),signal:controller.signal});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'读取失败');return data;
+  }catch(e){if(controller.signal.aborted)throw Error('等待超时，可重新尝试。');throw e;}
+  finally{clearTimeout(timer);}
+}
+function selectScanRow(){
+  const index=$('scan-row').value;selectedCatalog=null;clearLookup();
+  fillDraft(index===''?{}:draftLines[Number(index)]||{});
+  if(index!=='' && $('intake-source').value==='tag')lookupLabel();
+}
+$('scan-row').onchange=selectScanRow;
+async function scanPhoto(){
+  const file=$('doc-photo').files[0];
+  if(!file){captureHint('请先拍照或选择图片。');return;}
+  resetPhoto('scanning');const generation=scanGeneration;
+  $('scan-photo').disabled=true;$('confirm-intake').disabled=true;
+  captureHint('正在识别照片上的文字…');
+  try{
+    const source=$('intake-source').value,mode=$('scan-mode').value;
+    const photo=source==='tag'?await photoData(file,true):{image:await photoData(file)};
     if(generation!==scanGeneration)return;
-    draftLines=data.rows;$('raw-ocr').textContent=data.text;$('raw-wrap').hidden=!data.text;
-    $('scan-row').replaceChildren();if(draftLines.length>1)$('scan-row').add(new Option('请选择一行',''));
-    draftLines.forEach((r,i)=>$('scan-row').add(new Option((i+1)+' · '+(r.name||r.style_code||'待核对商品')+(r.unit_cost!=null?' · 单价 ¥'+r.unit_cost:''),String(i))));
-    $('line-wrap').hidden=draftLines.length<=1;fillDraft(draftLines.length===1?draftLines[0]:{});
-    captureHint(draftLines.length>1?'识别到多行，请选中本次要定价的商品，再核对。':draftLines.length?'已读到一条商品记录，请核对后确认。':'请对照原文或照片手工填写可确认的字段。');
-  }catch(e){if(generation===scanGeneration)captureHint(e.message);}
-  finally{$('scan-photo').disabled=false;$('confirm-intake').disabled=false;}
+    let data,recognitionWarning='';
+    try{data=await capturePost('scan',{source,mode,image:photo.image});}
+    catch(error){if(!photo.barcode)throw error;data={rows:[]};recognitionWarning='文字识别未完成，已从条形码读到编号。';}
+    if(generation!==scanGeneration)return;
+    draftLines=Array.isArray(data.rows)?data.rows:[];
+    if(photo.barcode && draftLines.length<=1){
+      if(!draftLines.length)draftLines.push({});
+      const row=draftLines[0];
+      if(!row.barcode||row.barcode===photo.barcode)row.barcode=photo.barcode;
+      else{delete row.barcode;recognitionWarning='条码与印刷数字不一致，已留空，请核对。';}
+    }
+    $('raw-ocr').textContent=data.text||'';$('raw-wrap').hidden=!data.text;
+    if(draftLines.length>1)$('scan-row').add(new Option('请选择一行',''));
+    draftLines.forEach((r,i)=>$('scan-row').add(new Option((i+1)+' · '+(r.name||r.style_code||r.barcode||'待核对商品')+(r.unit_cost!=null?' · 单价 ¥'+r.unit_cost:''),String(i))));
+    $('line-wrap').hidden=draftLines.length<=1;
+    scanState=draftLines.length?'ready':'unreadable';
+    if(draftLines.length===1){fillDraft(draftLines[0]);if($('intake-source').value==='tag')lookupLabel();}
+    captureHint(recognitionWarning || (draftLines.length>1?'读到多件商品，请选一行核对。':draftLines.length?'已从照片带入资料。核对无误后即可保存。':'没有读到商品字段。请拍近一点，包含品名、型号或条码；也可以换种识别方式。'));
+  }catch(e){if(generation===scanGeneration){scanState='failed';captureHint('这张照片尚未识别。'+e.message);}}
+  finally{if(generation===scanGeneration){$('scan-photo').disabled=false;$('confirm-intake').disabled=false;}}
+}
+$('doc-photo').onchange=()=>{
+  if($('doc-photo').files.length)scanPhoto();else{resetPhoto('empty');captureHint('请拍照或选择图片。');}
 };
+$('scan-mode').onchange=()=>{if($('doc-photo').files.length)scanPhoto();};
+$('scan-photo').onclick=scanPhoto;
 $('chat-voice').onclick=()=>{
   $('message').focus();
   if(window.PricePilotVoice){window.PricePilotVoice.start();return;}
@@ -1237,6 +1421,7 @@ $('intake-form').onsubmit=async e=>{
   for(const k of intakeKeys){const v=$('fi-'+k).value.trim();if(v)fields[k]=k==='candidate_prices'?v.split(/[，,、/\s]+/).filter(Boolean):v;}
   if(busy){captureHint('上一条请求还在处理，请稍候。');return;}
   const extra={source:$('intake-source').value,fields};
+  if(extra.source==='tag' && selectedCatalog && selectedCatalog.barcode===fields.barcode)extra.catalog_fields=selectedCatalog;
   if(extra.source==='voice' && Object.keys(fields).length && parsedSpeech!==null && parsedSpeech!==$('dictation').value.trim()){
     captureHint('口述内容已修改。请重新点「提取字段」，再确认新的金额。');return;
   }
@@ -1249,6 +1434,13 @@ $('intake-form').onsubmit=async e=>{
     await call(spoken);
     return;
   }
+  if(['tag','invoice'].includes(extra.source) && !Object.keys(fields).length){
+    if(scanState==='scanning')return;
+    if(draftLines.length>1 && $('scan-row').value===''){captureHint('请先选中要录入的那一行商品。');return;}
+    if(scanState==='unreadable'||scanState==='failed'){captureHint('照片尚无可保存的字段。可以重拍、切换识别方式，或展开手工填写。');return;}
+    await scanPhoto();return;
+  }
+  if(!Object.keys(fields).length){captureHint('请填写要保存的一项商品资料。');return;}
   if(['tag','invoice'].includes(extra.source)&&$('keep-proof').checked){
     const f=$('doc-photo').files[0];
     if(!f){captureHint('请先选择要保留的照片。');return;}

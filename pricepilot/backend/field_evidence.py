@@ -1,12 +1,13 @@
 """Confirmed retail inputs and price evidence for one product session."""
 import math
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from backend import store_dialogue as store
 
 SOURCES = {"tag":"吊牌", "invoice":"进货单", "voice":"口述", "manual":"手工录入"}
-TEXT = {"name":"品名", "style_code":"款号", "brand":"品牌", "spec":"面料 / 规格"}
+TEXT = {"name":"品名", "style_code":"型号 / 货号", "barcode":"商品条码", "brand":"品牌", "spec":"面料 / 规格"}
 NUMBERS = {"unit_cost":"进货单价", "tag_price":"吊牌价", "quantity":"数量",
            "other_variable_cost":"每件附加费用", "fee_rate_pct":"渠道费率",
            "min_unit_contribution":"最低单件贡献"}
@@ -14,6 +15,16 @@ METHODS = {"survey":"匿名询价", "reservation":"预约意愿", "trial":"实�
 
 def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def valid_gtin(value):
+    if not isinstance(value,str):
+        return None
+    code=re.sub(r"[\s-]", "", value)
+    if not re.fullmatch(r"[0-9]+",code) or len(code) not in (8,12,13,14) or len(set(code))==1:
+        return None
+    total=sum(int(digit)*(3 if i%2 else 1) for i,digit in enumerate(reversed(code)))
+    return code if total%10==0 else None
+
 
 def number(value, title, integer=False, minimum=0):
     try:
@@ -29,11 +40,17 @@ def number(value, title, integer=False, minimum=0):
 def capture(product, evidence, body):
     source = body.get("source")
     fields = body.get("fields")
-    if source not in SOURCES or not isinstance(fields,dict) or not fields:
-        raise ValueError("请核对来源并至少填写一项")
+    if source not in SOURCES:
+        raise ValueError("请选择资料来源")
+    if not isinstance(fields,dict) or not fields:
+        raise ValueError("没有可保存的商品资料。请先识别照片，或在手工录入中填写商品名。")
     confirmed = {}
     for k,v in fields.items():
-        if k in TEXT and isinstance(v,str) and 0 < len(v.strip()) <= 80:
+        if k=="barcode":
+            code=valid_gtin(v)
+            if not code: raise ValueError("请核对商品条码的位数和数字")
+            confirmed[k]=code
+        elif k in TEXT and isinstance(v,str) and 0 < len(v.strip()) <= 80:
             confirmed[k] = v.strip()
         elif k in NUMBERS:
             confirmed[k] = number(v,NUMBERS[k],k=="quantity",1 if k=="quantity" else 0)
@@ -45,19 +62,27 @@ def capture(product, evidence, body):
             confirmed[k]=v
         else:
             raise ValueError("请检查商品字段和内容长度")
-    for key in ("name","style_code","brand"):
+    for key in ("name","style_code","brand","barcode"):
         if product.get(key) and key in confirmed and product[key]!=confirmed[key]:
             raise ValueError("该字段与当前商品档案不同。另一款商品请先开启新会话。")
+    catalog = body.get("catalog_fields")
     for k,v in confirmed.items():
         if source=="invoice" and k=="quantity":
             evidence["invoice_quantity"]=v
             continue
-        if k in ("tag_price","spec"):
+        if k in ("tag_price","spec","barcode"):
             product[k]=v
         else:
             value = ",".join(map(str,v)) if k=="candidate_prices" else v
             store.assign(product,k,value,"confirmed_"+source,str(v))
         evidence.setdefault("sources",{})[k]={"source":(SOURCES[source] if (source in ("voice","manual") or k in TEXT or (source=="tag" and k=="tag_price") or (source=="invoice" and k in ("quantity","unit_cost"))) else "手工录入"),"at":timestamp(),"value":v}
+        if (source=="tag" and isinstance(catalog,dict) and confirmed.get("barcode") and catalog.get("barcode")==confirmed["barcode"]
+                and k in ("brand","spec","name") and catalog.get(k)==v):
+            code=confirmed["barcode"]
+            if len(code)==13 and code.startswith(("978","979")):
+                evidence["sources"][k].update(source="店主核对的 Open Library 图书目录", url="https://openlibrary.org/isbn/"+code)
+            else:
+                evidence["sources"][k].update(source="店主核对的 Open Food Facts 条码目录", url="https://world.openfoodfacts.org/product/"+code)
     return SOURCES[source]+"已核对"
 
 def observation(evidence, body):

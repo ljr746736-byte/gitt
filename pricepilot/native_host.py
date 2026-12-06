@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from backend import agent_orchestrator as agent
 from backend import gpt_dialogue, haina, shared_service, research_activity as activity
 from backend.market_knowledge import Knowledge
-from backend import shop_portfolio, capture_scan, team_contract, team_cost, decisions, photo_proof
+from backend import shop_portfolio, capture_scan, label_lookup, team_contract, team_cost, decisions, photo_proof
 from backend.price_poll import Polls
 from backend.guest_survey import GuestSurvey
 from backend.app_trials import AppTrials
@@ -122,6 +122,10 @@ class Device:
             return self.app_trials.summary()
         if path == "/api/intake/voice":
             return {"draft":capture_scan.voice_draft(payload.get("text"))}
+        if path == "/api/intake/catalog":
+            return label_lookup.catalog(payload.get("barcode"))
+        if path == "/api/intake/lookup":
+            return label_lookup.lookup(payload.get("fields"), self.chat_lookup, self.settings())
         if path == "/api/intake/scan":
             return capture_scan.scan(payload,self.settings())
         if path.startswith("/api/update/") and self.updates is not None:

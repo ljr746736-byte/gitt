@@ -28,9 +28,9 @@ _chat_deadline = ContextVar("chat_deadline", default=None)
 
 
 @contextmanager
-def chat_time_budget():
+def chat_time_budget(seconds=None):
     """Share one wall-clock budget across model, price lookup and web requests."""
-    token = _chat_deadline.set(monotonic() + CHAT_ONLINE_SECONDS)
+    token = _chat_deadline.set(monotonic() + (CHAT_ONLINE_SECONDS if seconds is None else seconds))
     try:
         yield
     finally:
