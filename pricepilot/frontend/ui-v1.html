@@ -160,7 +160,7 @@ input,textarea,select{accent-color:var(--accent)}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0,1fr)}
 .sidebar{background:var(--surface);border-right:1px solid var(--line);padding:30px 15px}.brand{gap:12px;padding-left:9px;margin-bottom:32px;color:var(--ink)}
-.brandmark{border-radius:12px;background:var(--accent);color:white}.brand-en{color:var(--muted)}
+.brandmark{border-radius:9px;background:#214DD5;color:white;display:block;flex:none}.brand-en{color:var(--muted)}
 .nav button{gap:13px;min-height:46px;color:var(--muted);padding-left:17px;margin:4px 0}
 .nav button:hover{background:var(--surface-alt);color:var(--ink)}.nav button.active{background:var(--accent-soft);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}.nav button.active .nav-icon{color:var(--accent)}
 .nav-icon,.action-icon{width:20px;height:20px;display:inline-block;flex:none;vertical-align:middle}
@@ -241,7 +241,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 </style>
 </head><body><div class="app">
 <aside class="sidebar">
-<div class="brand"><div class="brandmark">价</div><span>定价AI<small class="brand-en">PricePilot</small></span></div>
+<div class="brand"><svg class="brandmark" viewBox="0 0 1254 1254" aria-hidden="true" focusable="false"><path fill="#FFFDFA" fill-rule="evenodd" d="M 206,511 L 815,287 Q 854,269 891,285 L 1051,356 Q 1084,369 1096,401 L 1103,420 Q 1110,440 1103,457 L 1014,725 Q 1001,763 962,780 L 380,988 Q 302,1011 270,938 L 154,643 Q 122,555 206,511 Z M 1032,445 A 49,48 0 1,1 934,445 A 49,48 0 1,1 1032,445 Z M 301,633 H 413 C 430,593 463,570 506,570 C 550,570 583,594 599,633 H 905 A 38,38 0 0,1 905,709 H 600 C 582,751 550,774 506,774 C 463,774 429,750 412,709 H 301 A 38,38 0 0,1 301,633 Z"/></svg><span>定价AI<small class="brand-en">PricePilot</small></span></div>
 <div><nav class="nav">
 <button class="active" data-page="overview"><svg class="nav-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>经营总览</button>
 <button data-page="products"><svg class="nav-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4z M3 7v10l9 4 9-4V7 M12 11v10"/></svg>商品管理</button>
