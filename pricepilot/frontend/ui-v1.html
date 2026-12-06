@@ -234,6 +234,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 .chat .pending-reply{align-self:flex-start;max-width:96%;background:var(--surface-alt);border-radius:12px;padding:12px 14px}
 .reply-stage{font-size:14px;font-weight:600;color:var(--ink)}
 .pending-reply .research{margin-top:6px}
+.retry-notice{display:grid;justify-items:start;gap:8px;padding:10px;color:var(--ink)}
 .chat-card>.price-comparison{margin:0;border:0;border-top:1px solid var(--line);border-radius:0}
 @media(max-width:700px){#page-pricing.active[data-empty=true] .chat-card{grid-area:1/1}
  #page-pricing.active[data-empty=true] .studio-hero{grid-area:2/1;min-height:86px}
@@ -484,8 +485,7 @@ async function setReference(payload) {
   if (busy || !sid) return;
   busy=true;
   try {
-    const data = await marketPost('reference', {session_id:sid,...payload});
-    if(data.state.history.at(-1)?.portfolio && (action==='message'||action==='portfolio'))portfolioSession=null;
+    const data = await postWithDeadline('/api/market/reference', {session_id:sid,...payload});
     render(data);
     navigate('pricing');
     $('status').textContent=payload.clear?'已移除参考报价':'已将报价用于当前会话。';
@@ -1006,7 +1006,7 @@ function showEvent(view,index,event){
 async function readTurn(response,onEvent){
   if(!response.headers.get('Content-Type')?.includes('application/x-ndjson'))return response.json();
   const reader=response.body.getReader(),decoder=new TextDecoder();
-  let partial='',result=null;
+  let partial='';
   try{
     while(true){
       const part=await reader.read();partial+=decoder.decode(part.value,{stream:!part.done});
@@ -1016,14 +1016,37 @@ async function readTurn(response,onEvent){
         if(!line)continue;
         const event=JSON.parse(line);
         if(event.type==='activity')onEvent(event);
-        if(event.type==='result')result=event.data;
+        if(event.type==='result')return event.data;
         if(event.type==='error')throw Error(event.error);
       }
       if(part.done)break;
     }
-  }finally{reader.releaseLock();}
-  if(!result)throw Error('连接中断，尚未收到完整回答。');
-  return result;
+  }finally{
+    reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+  throw Error('连接中断，尚未收到完整回答。');
+}
+const CHAT_RESPONSE_LIMIT_MS=25000;
+async function postWithDeadline(path,payload,onEvent){
+  const controller=new AbortController();
+  const headers=localHeaders();
+  if(payload.action==='message' && window.ReadableStream && window.TextDecoder)headers.Accept='application/x-ndjson';
+  const timer=setTimeout(()=>controller.abort(),CHAT_RESPONSE_LIMIT_MS);
+  try{
+    const response=await fetch(path,{
+      method:'POST',headers,body:JSON.stringify(payload),signal:controller.signal
+    });
+    const data=await readTurn(response,onEvent);
+    if(!response.ok)throw Error(data.error||'请求失败');
+    return data;
+  }catch(error){
+    if(controller.signal.aborted)throw Error('等待答复超时。');
+    throw error;
+  }finally{clearTimeout(timer);}
+}
+function newMessageId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 }
 function showTurn(question,answer,bringIntoView){
   const chat=$('chat');
@@ -1037,38 +1060,41 @@ function showTurn(question,answer,bringIntoView){
     chat.scrollIntoView({block:'start'});
   }
 }
-let lastAssistantIndex=-1;
+let lastAssistantIndex=-1, retryTurn=null;
 async function call(message,action='message',extra={}){
-  if(busy)return;
+  if(busy){$('status').textContent='正在处理上一条请求，你输入的问题还在。';return false;}
   busy=true;
   for(const id of ['send','reset','analyze','try-tag']) $(id).disabled=true;
   let pendingBubble,progress,waiting,stage;
   const chat=$('chat');
   const comparison=$('price-comparison');
   const wasHidden=comparison.hidden;
-  if(action==='message'){
-    $('page-pricing').dataset.empty='false';
-    comparison.hidden=true;
-    if($('message').value.trim()===message)$('message').value='';
-    if(document.activeElement===$('message'))$('message').blur();
-    pendingBubble=bubble(message,'user');
-    waiting=document.createElement('div');waiting.className='pending-reply';
-    stage=entry(waiting,'reply-stage','已收到，正在处理你的问题…');
-    chat.append(waiting);showTurn(pendingBubble,waiting,true);
-  }
-  $('status').textContent=action==='message'?'':'读取会话…';
   try{
-    const headers=localHeaders();
-    if(action==='message' && window.ReadableStream && window.TextDecoder)headers.Accept='application/x-ndjson';
-    const res=await fetch('/api/agent/message',{method:'POST',headers,body:JSON.stringify({session_id:sid,message,action,extra})});
-    const data=await readTurn(res,event=>{
+    if(action==='message'){
+      if(!sid)sid=newMessageId();
+      const retry=retryTurn?.sid===sid && retryTurn.message===message;
+      extra={...extra,request_id:retry?retryTurn.id:newMessageId()};
+      retryTurn?.question?.remove();
+      retryTurn?.notice?.remove();
+      retryTurn=null;
+      $('page-pricing').dataset.empty='false';
+      comparison.hidden=true;
+      if($('message').value.trim()===message)$('message').value='';
+      if(document.activeElement===$('message'))$('message').blur();
+      pendingBubble=bubble(message,'user');
+      waiting=document.createElement('div');waiting.className='pending-reply';
+      stage=entry(waiting,'reply-stage','已收到，正在处理你的问题…');
+      chat.append(waiting);showTurn(pendingBubble,waiting,true);
+    }
+    $('status').textContent=action==='message'?'':'读取会话…';
+    const data=await postWithDeadline('/api/agent/message',{session_id:sid,message,action,extra},event=>{
       if(!waiting)return;
       if(!progress)progress=timeline(waiting,true);
       if(event.event?.title)stage.textContent=event.event.title;
       showEvent(progress,event.index,event.event);
     });
-    if(!res.ok)throw Error(data.error||'请求失败');
     sid=data.session_id;
+    retryTurn=null;
     try{localStorage.setItem(memoryKey,sid);}catch{}
     const wasReadingHistory=pendingBubble && pendingBubble.getBoundingClientRect().top>chat.getBoundingClientRect().bottom-24;
     const previousScroll=chat.scrollTop;
@@ -1103,9 +1129,20 @@ async function call(message,action='message',extra={}){
     return true;
   }catch(e){
     if(waiting)waiting.remove();
-    if(pendingBubble)comparison.hidden=wasHidden;
-    if(pendingBubble){pendingBubble.remove();$('page-pricing').dataset.empty=String(!$('chat').childElementCount);if(!$('message').value)$('message').value=message;}
-    $('status').textContent='未收到答复 · '+e.message;return false;
+    const reason='未收到答复 · '+e.message;
+    $('status').textContent=reason;
+    if(pendingBubble){
+      comparison.hidden=wasHidden;
+      if(!$('message').value)$('message').value=message;
+      const notice=entry(chat,'retry-notice',reason);
+      const button=document.createElement('button');
+      button.type='button';button.className='btn secondary';button.textContent='重试这条问题';
+      button.onclick=()=>call(message);
+      notice.appendChild(button);
+      retryTurn={sid,message,id:extra.request_id,question:pendingBubble,notice};
+      showTurn(pendingBubble,notice,true);
+    }
+    return false;
   }
   finally{busy=false;for(const id of ['send','reset','analyze','try-tag']) $(id).disabled=false;}
 }
@@ -1116,7 +1153,7 @@ $('reset').onclick=()=>call('','reset');
 $('chat-market').onclick=()=>call('帮我查这款的网上价格和商品评价');
 $('try-tag').onclick=()=>call('试算示例：纯棉短袖进价12元，卖19还是29元？包装、运费和抽成还不知道，先帮我算。');
 const intakeKeys=['name','brand','style_code','spec','tag_price','unit_cost','quantity','other_variable_cost','fee_rate_pct','min_unit_contribution','candidate_prices','goal'];
-let draftLines=[],scanGeneration=0;
+let draftLines=[],scanGeneration=0,parsedSpeech=null;
 const captureHint=t=>{$('intake-hint').textContent=t;};
 function clearFields(){intakeKeys.forEach(k=>{$('fi-'+k).value='';});}
 function fillDraft(d){
@@ -1127,11 +1164,11 @@ function fillDraft(d){
 function sourceChanged(){
   $('qty-caption').textContent=$('intake-source').value==='invoice'?'采购件数（不计作库存）':'当前库存（件）';
   $('intake-check').open=$('intake-source').value==='manual';
-  scanGeneration++;draftLines=[];clearFields();
+  scanGeneration++;draftLines=[];parsedSpeech=null;clearFields();
   $('photo-fields').hidden=!['tag','invoice'].includes($('intake-source').value);
   $('voice-fields').hidden=$('intake-source').value!=='voice';
   $('line-wrap').hidden=$('raw-wrap').hidden=true;$('doc-photo').value='';
-  captureHint('核对商品行、币种和单位，再确认写入档案。空白字段会保留原值。');
+  captureHint($('intake-source').value==='voice'?'说完可直接点「确认并计算」。也可以先提取字段，核对金额。':'核对商品行、币种和单位，再确认写入档案。空白字段会保留原值。');
 }
 $('intake-source').onchange=sourceChanged;
 const isWindows=/Windows/i.test(navigator.userAgent);
@@ -1186,11 +1223,32 @@ window.pricePilotDictated=text=>{
   if($('intake-panel').open && $('intake-source').value==='voice')$('dictation').value=text;
   else{$('message').value=[$('message').value.trim(),text].filter(Boolean).join(' ');$('message').focus();}
 };
-$('parse-voice').onclick=async()=>{try{const data=await capturePost('voice',{text:$('dictation').value});fillDraft(data.draft);captureHint('请核对口述字段，可直接改正金额。');}catch(e){captureHint(e.message);}};
+$('parse-voice').onclick=async()=>{
+  const text=$('dictation').value.trim(),generation=scanGeneration;
+  try{
+    const data=await capturePost('voice',{text});
+    if(generation!==scanGeneration || $('dictation').value.trim()!==text)return;
+    fillDraft(data.draft);parsedSpeech=text;
+    captureHint('请核对提取的金额，也可以直接修改字段。');
+  }catch(e){if(generation===scanGeneration)captureHint(e.message);}
+};
 $('intake-form').onsubmit=async e=>{
   e.preventDefault();const fields={};
   for(const k of intakeKeys){const v=$('fi-'+k).value.trim();if(v)fields[k]=k==='candidate_prices'?v.split(/[，,、/\s]+/).filter(Boolean):v;}
+  if(busy){captureHint('上一条请求还在处理，请稍候。');return;}
   const extra={source:$('intake-source').value,fields};
+  if(extra.source==='voice' && Object.keys(fields).length && parsedSpeech!==null && parsedSpeech!==$('dictation').value.trim()){
+    captureHint('口述内容已修改。请重新点「提取字段」，再确认新的金额。');return;
+  }
+  if(extra.source==='voice' && !Object.keys(fields).length){
+    const spoken=$('dictation').value.trim();
+    if(!spoken){captureHint('请先说出或输入你的定价问题。');return;}
+    $('intake-panel').close();
+    navigate('pricing');
+    $('message').value=spoken;
+    await call(spoken);
+    return;
+  }
   if(['tag','invoice'].includes(extra.source)&&$('keep-proof').checked){
     const f=$('doc-photo').files[0];
     if(!f){captureHint('请先选择要保留的照片。');return;}

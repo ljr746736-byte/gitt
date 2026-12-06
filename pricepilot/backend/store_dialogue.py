@@ -17,17 +17,31 @@ QUESTIONS={"name":"这次想给哪件商品定价？","unit_cost":"一件的进�
 
 def normalize(s):
     s = unicodedata.normalize("NFKC",s).strip()
-    def digits(m):
-        values = dict(zip("零一二三四五六七八九",range(10)), 两=2)
+    values = dict(zip("零一二三四五六七八九", range(10)), 两=2)
+
+    def digits(text):
+        if all(ch in values for ch in text):
+            return "".join(str(values[ch]) for ch in text)
         total = current = 0
-        for ch in m[0]:
+        for ch in text:
             if ch in values:
                 current = values[ch]
             else:
                 total += (current or 1) * {"十":10,"百":100,"千":1000}[ch]
                 current = 0
         return str(total + current)
-    return re.sub(r"[零一二两三四五六七八九十百千]+(?=块|元|美元|还是|或|件|[?？]|收)", digits, s)
+
+    def spoken_percent(match):
+        whole, fraction = match.groups()
+        whole = whole if whole.isascii() else digits(whole)
+        if fraction:
+            whole += "." + "".join(ch if ch.isascii() else str(values[ch]) for ch in fraction)
+        return whole + "%"
+
+    s = re.sub(r"百分之([零一二两三四五六七八九十百千]+|\d+)(?:[点.]([零一二三四五六七八九\d]+))?", spoken_percent, s)
+    return re.sub(r"[零一二两三四五六七八九十百千]+(?=块|元|美元|还是|或|件|[?？]|收)",
+                  lambda m: digits(m[0]), s)
+
 
 def assign(p,key,value,source,quote):
     if key not in FIELDS: return

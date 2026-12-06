@@ -1,5 +1,6 @@
 """Stateful shop-owner dialogue for the standalone PricePilot entry point."""
 from __future__ import annotations
+import hashlib
 import json, re, sqlite3, uuid
 from pathlib import Path
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ def _local_arithmetic(text, product):
     if product.get("coupon") or "invalid_fee" in product:
         return False
     clean = re.sub(r"\s+", "", store.normalize(text))
+    clean = re.sub(r"(?<=\d)块(?:钱)?", "元", clean)
     parts = [p for p in re.split(r"[,。;!?]+", clean) if p]
     if not parts:
         return False
@@ -213,6 +215,21 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     credentials = gpt.settings()
     key, model, _ = credentials
     initial = "团队定价服务 · 发送问题时连接" if key else "本机试算 · 共享服务暂未启用"
+    if action == "message" and "request_id" in extra:
+        request_id = extra["request_id"]
+        if not isinstance(request_id, str) or not re.fullmatch(r"[a-f0-9]{32}", request_id):
+            raise ValueError("消息编号无效")
+        receipts = state.setdefault("message_receipts", {})
+        fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if request_id in receipts:
+            if receipts[request_id] != fingerprint:
+                raise ValueError("消息编号已用于另一条问题")
+            action = "resume"
+        else:
+            # Written atomically with the answer, under the existing session lock.
+            if len(receipts) >= 32:
+                del receipts[next(iter(receipts))]
+            receipts[request_id] = fingerprint
     if action == "feedback":
         index, verdict = extra.get("turn"), extra.get("rating")
         entries = state.get("history", [])
@@ -312,6 +329,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     pending = [active] if active and not choices and not analyze else []
     focus, guidance, actual_model = None, "", None
     research = {}
+    model_failure = None
     mode, status = "rules", ("本轮由本机处理 · 已配置 "+model if key else initial)
     evidence = state.get("field_evidence", {})
     label = ""
@@ -386,6 +404,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                         store.assign(product, field, change["value"], "user_input_via_model", change["quote"])
                 mode, status = "gpt", f"本轮模型 · {actual_model} · 金额由本机核算"
             except gpt.ProviderError as exc:
+                model_failure = str(exc)
                 status = f"本轮使用本地规则 · {exc}"
 
     reference = state.get("market_reference")
@@ -629,6 +648,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 reply=note+("\n"+retail_evidence.quote_details(retail["quotes"]) if retail["quotes"] and re.search(r"报价|同款|比价",text) else "")
         elif action=="contract" or requested_cost or (not business and not market_plan and not re.search(r"报价|问卷|行情",text) and re.search(r"费率|抽成|再算|重算",text)):
             reply=note if not block and not business else note+"\n"+reply
+    if model_failure and not actual_model:
+        reply += "\n（本轮由本机回答，联网模型未返回可用答复。）"
     if label:
         history.append({"role":"user","text":label,"at":_now()})
     if text:
@@ -659,4 +680,8 @@ def handle_message(session_id: str | None, message: str, action: str="message", 
         raise ValueError("附加参数必须是对象")
     sid = str(uuid.uuid4()) if not session_id or action=="reset" else session_id
     with _SESSION_LOCKS[hash(sid) % len(_SESSION_LOCKS)]:
+        if action == "message":
+            from backend.shared_service import chat_time_budget
+            with chat_time_budget():
+                return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled, knowledge)
         return _turn(sid, message.strip(), action, extra or {}, market_lookup, market_enabled, knowledge)

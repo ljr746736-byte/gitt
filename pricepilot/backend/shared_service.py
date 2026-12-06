@@ -1,4 +1,9 @@
 """Public connection settings for the team's pricing service. No provider keys."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from queue import Empty, Queue
+from threading import BoundedSemaphore, Event, Thread
+from time import monotonic
 from http.client import HTTPSConnection, HTTPException
 import json
 import os
@@ -16,6 +21,20 @@ PUBLIC_SERVICE_URL = "https://202.182.104.194:8443"
 
 class Unavailable(ValueError):
     pass
+
+
+CHAT_ONLINE_SECONDS = 12
+_chat_deadline = ContextVar("chat_deadline", default=None)
+
+
+@contextmanager
+def chat_time_budget():
+    """Share one wall-clock budget across model, price lookup and web requests."""
+    token = _chat_deadline.set(monotonic() + CHAT_ONLINE_SECONDS)
+    try:
+        yield
+    finally:
+        _chat_deadline.reset(token)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -50,6 +69,7 @@ def https_origin(url):
 class Service:
     def __init__(self, url, database):
         self.origin = https_origin(url)
+        self.chat_slots = BoundedSemaphore(3)
         self.open = build_opener(NoRedirect(), SharedHTTPS()).open
         with sqlite3.connect(database) as db:
             db.execute("CREATE TABLE IF NOT EXISTS service_install (slot INTEGER PRIMARY KEY, id TEXT NOT NULL)")
@@ -63,14 +83,59 @@ class Service:
 
     def call(self, operation, payload):
         stream = activity.current() is not None
+        deadline = _chat_deadline.get()
+        if deadline is None:
+            return self._exchange(operation, payload, stream, 255, activity.emit, lambda: False)
+
+        # Socket timeouts reset on each read. A stream can drip progress forever.
+        # Only this worker performs I/O; it never writes conversation state.
+        remaining = deadline - monotonic()
+        timeout_message = "联网查询未及时完成，先按已知资料回答。"
+        if remaining <= 0 or not self.chat_slots.acquire(blocking=False):
+            raise Unavailable(timeout_message)
+        messages = Queue()
+        stopped = Event()
+
+        def progress(*args):
+            if not stopped.is_set():
+                messages.put(("progress", args))
+
+        def exchange():
+            try:
+                value = self._exchange(operation, payload, stream, remaining, progress, stopped.is_set)
+                messages.put(("result", value))
+            except Exception as exc:
+                messages.put(("error", exc))
+            finally:
+                self.chat_slots.release()
+
+        try:
+            Thread(target=exchange, daemon=True).start()
+            while monotonic() < deadline:
+                try:
+                    kind, item = messages.get(timeout=max(0, deadline - monotonic()))
+                except Empty:
+                    break
+                if kind == "result":
+                    return item
+                if kind == "error":
+                    raise item
+                activity.emit(*item)
+            raise Unavailable(timeout_message)
+        finally:
+            stopped.set()
+
+    def _exchange(self, operation, payload, stream, timeout, emit, stopped):
         headers = {"Content-Type": "application/json", "X-PricePilot-Install": self.install_id,
                    "Accept": "application/x-ndjson" if stream else "application/json"}
         req = Request(self.origin + "/pricing/v1/" + operation, data=json.dumps(payload, ensure_ascii=False).encode(), headers=headers)
         try:
-            with self.open(req, timeout=255) as res:
+            with self.open(req, timeout=timeout) as res:
                 if res.headers.get_content_type() == "application/x-ndjson":
                     prior = {}
                     for _ in range(4096):
+                        if stopped():
+                            break
                         line = res.readline(1024*1024+1)
                         if not line or len(line)>1024*1024:
                             break
@@ -87,7 +152,7 @@ class Service:
                                 accumulated = detail
                                 detail = detail.removeprefix(prior.get(section,""))
                                 prior[section] = accumulated
-                            activity.emit(event["title"], detail, event.get("url",""), section)
+                            emit(event["title"], detail, event.get("url",""), section)
                 else:
                     return json.loads(res.read(2*1024*1024+1))["value"]
         except HTTPError as exc:

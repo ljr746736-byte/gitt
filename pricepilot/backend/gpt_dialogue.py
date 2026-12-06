@@ -72,9 +72,15 @@ def request_tool(product, history, text, credentials=None, *, research_out=None)
                                           "history":safe_history,"message":text})
         except Unavailable as exc:
             raise ProviderError(str(exc)) from None
+        if (not isinstance(result, dict) or not isinstance(result.get("changes"), list)
+                or not all(isinstance(change, dict) for change in result["changes"])
+                or not isinstance(result.get("research"), dict)
+                or result.get("focus") not in (*FOCUSES, None)
+                or not isinstance(result.get("guidance"), str) or not isinstance(result.get("model"), str)):
+            raise ProviderError("联网模型返回的答复不完整。")
         if research_out is not None:
             research_out.update(result["research"])
-        return result["changes"], result["focus"], result["guidance"], result["model"]
+        return result["changes"], result.get("focus"), result["guidance"], result["model"]
     instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
         "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
         "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
