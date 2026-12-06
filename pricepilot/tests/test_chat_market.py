@@ -63,6 +63,24 @@ class ChatMarket(unittest.TestCase):
         self.assertIn("29 元高于这批报价",r["reply"])
         self.assertIn("24.9 元",r["reply"])
 
+    def test_unit_math_and_rate_correction_return_without_waiting_for_either_provider(self):
+        self.device.key="test-only"
+        with patch.object(gpt_dialogue, "request_tool") as model:
+            first=self.say("短袖进价12元，包装1元，抽成5%，卖19元或29元，每件各剩多少钱？")
+            self.assertIn("5.05",first["reply"])
+            self.assertIn("14.55",first["reply"])
+            revised=self.say("抽成从5%改成8%，其他不变，再算一次。")
+            self.assertIn("4.48",revised["reply"])
+            self.assertIn("13.68",revised["reply"])
+            self.assertNotIn("？",revised["reply"])
+            model.assert_not_called()
+            self.lookup.assert_not_called()
+            model.return_value=[],None,"","test-model"
+            mixed=self.say("每件剩多少钱？也帮我查这款的网上价格和评价。")
+            model.assert_called_once()
+            self.assertIn("24.9 元",mixed["reply"])
+            self.assertIn("尺码偏小",mixed["reply"])
+
     def test_no_key_ask_once_then_search_in_place_and_respect_opt_out(self):
         self.device.market_key=""
         r=self.say("帮我查一下商品评价")

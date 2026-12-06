@@ -12,6 +12,35 @@ _SESSION_LOCKS = [Lock() for _ in range(32)]
 
 DB_PATH = Path(__file__).resolve().parent.parent / "private" / "agent_sessions.sqlite3"
 
+_AMOUNT = r"\d+(?:\.\d{1,2})?"
+_UNIT_QUESTION = re.compile(r"(?:每1?件|1件)(?:各|分别)?(?:还|能)?(?:剩|留|赚)(?:下)?多少(?:钱|元)?")
+_FEE_CHANGE = re.compile(rf"(?:平台|渠道)?抽成(?:从{_AMOUNT}%(?:改成|改为|调到|调至)|改成|改为)({_AMOUNT})%")
+_MATH_FACT = re.compile(
+    rf"(?:每件)?(?:进价|进货价|包装费?|运费){_AMOUNT}元|(?:渠道|平台)?抽成{_AMOUNT}%|"
+    rf"(?:想卖|卖|售价){_AMOUNT}元?(?:(?:或(?:者)?|还是|和){_AMOUNT}元?)?"
+)
+
+def _local_arithmetic(text, product):
+    """Only skip providers when the whole request is a supported piece of arithmetic."""
+    if not product.get("candidate_prices") or any(product.get(k) is None for k in
+            ("unit_cost", "other_variable_cost", "fee_rate_pct")):
+        return False
+    if product.get("coupon") or "invalid_fee" in product:
+        return False
+    clean = re.sub(r"\s+", "", store.normalize(text))
+    parts = [p for p in re.split(r"[,。;!?]+", clean) if p]
+    if not parts:
+        return False
+    change = _FEE_CHANGE.fullmatch(parts[0])
+    if change and float(change[1]) < 100 and parts[1:] in (["再算一次"], ["其他不变", "再算一次"]):
+        return True
+    if not _UNIT_QUESTION.fullmatch(parts[-1]):
+        return False
+    # A product name can prefix the first fact, e.g. “短袖进价12元”.
+    if len(parts) > 1 and product.get("name"):
+        parts[0] = parts[0].removeprefix(product["name"])
+    return all(_MATH_FACT.fullmatch(p) for p in parts[:-1])
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -326,6 +355,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         facts = re.sub(r"(?:按|用|选|采用|改用)(?:整件总额|整件成本|申报总额|总额|明细合计|分项合计|明细)\s*\d*(?:\.\d+)?(?:元)?(?:算)?", "", facts)
         if not facts.strip(" ，,。"):
             pending = []
+    local_math = False
     if facts:
         parsed = _extract(facts, {"product": {}})
         for k in ("name", "brand", "style_code", "unit_cost", "other_variable_cost", "quantity"):
@@ -336,7 +366,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         for k in parsed.get("unknown_fields", []):
             store.assign(product, k, None, "user_input", text)
         store.local_changes(facts, product, pending)
-        if key and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
+        local_math = action == "message" and not business and not state.get("waiting_focus") and _local_arithmetic(text, product)
+        if local_math:
+            status = "本轮按商品成本在本机核算"
+        if key and not local_math and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
             try:
                 activity.emit("GPT 正在理解店主的问题","识别商品、经营数据和需要核对的外部资料。")
                 changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text, research_out=research)
@@ -394,7 +427,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if action=="message" and inputs.get("unit_cost") is not None and inputs.get("candidate_prices"):
         activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
-                   if market_lookup and action=="message" else None)
+                   if market_lookup and action=="message" and not local_math else None)
     if market_plan and evidence.get("imported_retail",{}).get("quotes") and re.search(r"导入|已存|档案里",text) and not re.search(r"联网|再查|刷新|最新",text):
         market_plan = None
     if merchant_question and market_plan and not re.search(r"查价|比价|搜|查一下|查同款|查.{0,12}(?:报价|评价)|网上|淘宝|京东",text):
@@ -407,7 +440,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                          re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
     if basis and (basis["choice"]=="defer" or requested_cost or re.search(r"抽成|费率|成本|重算|再算",text)):
         force = True
-    if (settlement or unit_question) and not block:
+    if (settlement or unit_question or local_math) and not block:
         force = True
     style=dialogue_report.follow_up_style(text,focus)
     force=force or style in ("brief","experiment","explain","fee_limit")
@@ -446,7 +479,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         if settlement_text:
             specific = settlement_text + "还要用这笔钱覆盖房租等固定开支。"
             report["business_answer"] = {"type":"coupon_settlement","title":"用券后每件剩多少","text":specific}
-    if (unit_question and not settlement and not business and not block and inputs.get("fee_rate_pct") is not None
+    if ((unit_question or local_math) and not settlement and not business and not block and inputs.get("fee_rate_pct") is not None
             and inputs.get("other_variable_cost") is not None and not specific and focus not in ("rent","adjust")):
         amounts = [(price, store.contribution(inputs,price)) for price in inputs["candidate_prices"]]
         specific = "，".join(f"{price:g} 元每件留下 {value:.2f} 元" for price,value in amounts)
