@@ -112,7 +112,14 @@ public final class MainActivity extends Activity {
                 }
                 python.getModule("os").get("environ").callAttr("__setitem__", "SSL_CERT_FILE",
                     python.getModule("certifi").callAttr("where").toString());
-                String url = python.getModule("native_host").callAttr("start",getFilesDir().getAbsolutePath(),html).toString();
+                String directory = getFilesDir().getAbsolutePath();
+                com.chaquo.python.PyObject updates = null;
+                if ("cn.pricepilot.app".equals(getPackageName())) {
+                    String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                    updates = python.getModule("backend.android_updates").callAttr("AndroidUpdates",
+                            directory, getCacheDir().getAbsolutePath(), version, new UpdateInstaller(this));
+                }
+                String url = python.getModule("native_host").callAttr("start", directory, html, updates).toString();
                 runOnUiThread(() -> { if (!closed) showPage(url); });
             } catch (Exception e) {
                 android.util.Log.e("PricePilot","Local startup failed",e);

@@ -93,9 +93,9 @@ class BrandingTests(unittest.TestCase):
                 links("create")
                 refresh_shortcuts(launcher, icon)
                 actual, other = json.loads(links("read"))
-                self.assertEqual(Path(actual["target"]), launcher)
+                self.assertTrue(Path(actual["target"]).samefile(launcher))
                 self.assertEqual(actual["arguments"], "--existing-argument")
-                self.assertEqual(Path(actual["icon"].rsplit(",", 1)[0]), icon)
-                self.assertEqual(Path(other["icon"].rsplit(",", 1)[0]), old)
+                self.assertTrue(Path(actual["icon"].rsplit(",", 1)[0]).samefile(icon))
+                self.assertTrue(Path(other["icon"].rsplit(",", 1)[0]).samefile(old))
             finally:
                 links("delete")

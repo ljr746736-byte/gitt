@@ -43,7 +43,7 @@
 
 Windows 应用更新的发布流程见[更新频道说明](../README.md)。原 1.3 分支保留双端安装程序的构建工作流。
 
-安卓正式发布时可在构建机上设置 `PRICEPILOT_KEYSTORE`、`PRICEPILOT_STORE_PASSWORD`、`PRICEPILOT_KEY_ALIAS` 和 `PRICEPILOT_KEY_PASSWORD`，使用团队自己的签名。未提供时构建为使用本机调试证书签名的 release 演示包。不同签名不能直接覆盖安装。公开仓库仅包含签名后的安装包，签名私钥由构建者保管。
+安卓正式发布时可在构建机上设置 `PRICEPILOT_KEYSTORE`、`PRICEPILOT_STORE_PASSWORD`、`PRICEPILOT_KEY_ALIAS` 和 `PRICEPILOT_KEY_PASSWORD`，使用团队自己的签名。正式包会核对 1.7.11 的签名证书；未配置时只生成未签名产物，不能用作正式更新。安卓版本号读取与 Windows 共用的 `VERSION`。以 `android-v<版本>` 创建正式 GitHub Release，上传 `PricePilot-<版本>-Android-Release.apk` 后，新版安卓会在「设置 → 更新设置」提示更新，检查下载摘要后交给系统确认安装。1.7.11 本身没有应用内更新入口，首次升级需打开同签名新版 APK。不同签名不能直接覆盖安装。公开仓库仅包含签名后的安装包，签名私钥由构建者保管。
 
 ## 1.7.4 店主经营测算
 

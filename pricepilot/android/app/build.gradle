@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application'
     id 'com.chaquo.python'
 }
+def releaseVersion = file('../../VERSION').text.trim()
+def versionParts = releaseVersion.tokenize('.').collect { it.toInteger() }
+if (versionParts.size() != 3 || versionParts[1] >= 1000 || versionParts[2] >= 1000) {
+    throw new GradleException("Unsupported app version: ${releaseVersion}")
+}
 android {
     namespace 'cn.pricepilot.app'
     compileSdk 35
@@ -10,12 +15,21 @@ android {
         applicationId 'cn.pricepilot.app'
         minSdk 24
         targetSdk 35
-        versionCode 184
-        versionName '1.7.14'
+        versionCode (versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2])
+        versionName releaseVersion
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     signingConfigs {
         if (System.getenv('PRICEPILOT_KEYSTORE')) {
+            def store = file(System.getenv('PRICEPILOT_KEYSTORE'))
+            def keyStore = java.security.KeyStore.getInstance(store, System.getenv('PRICEPILOT_STORE_PASSWORD').toCharArray())
+            def certificate = keyStore.getCertificate(System.getenv('PRICEPILOT_KEY_ALIAS'))
+            // The public signer of the android-v1.7.11 release. Installed copies trust this identity.
+            def expected = '2d1b14a826a337f7f02ca897d868d6ec514f92e085a03b36feaa4589c28dce4e'
+            if (certificate == null || java.security.MessageDigest.getInstance('SHA-256')
+                    .digest(certificate.encoded).encodeHex().toString() != expected) {
+                throw new GradleException("Android release signing certificate does not match version 1.7.11")
+            }
             publishing {
                 storeFile file(System.getenv('PRICEPILOT_KEYSTORE'))
                 storePassword System.getenv('PRICEPILOT_STORE_PASSWORD')
@@ -32,7 +46,7 @@ android {
         }
         release {
             debuggable false
-            signingConfig (System.getenv('PRICEPILOT_KEYSTORE') ? signingConfigs.publishing : signingConfigs.debug)
+            if (System.getenv('PRICEPILOT_KEYSTORE')) signingConfig signingConfigs.publishing
         }
     }
     sourceSets.main.assets.srcDirs = ['../../frontend']
@@ -53,5 +67,6 @@ chaquopy {
 }
 
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
 }

@@ -1786,7 +1786,7 @@ $('trial-form').onsubmit=async e=>{
 try{sid=localStorage.getItem(memoryKey);}catch{}
 {
   const settings = $('settings-dialog');
-  $('settings-updates').hidden = !window.pricePilotWindowsUpdates;
+  $('settings-updates').hidden = !window.pricePilotUpdates;
   $('model-check').onclick = async () => {
     const button=$('model-check'), result=$('model-check-result'), market=$('market-check-result');
     button.disabled=true;
@@ -1808,7 +1808,7 @@ try{sid=localStorage.getItem(memoryKey);}catch{}
   $('settings-close').onclick = () => settings.close();
 
 }
-if (window.pricePilotWindowsUpdates) {
+if (window.pricePilotUpdates) {
   const settings = $('settings-dialog'), panel = $('updates-dialog');
   let updateState = null, working = false;
 
@@ -1821,9 +1821,11 @@ if (window.pricePilotWindowsUpdates) {
   $('update-close').onclick = () => panel.close();
   function draw(v) {
     updateState = v;
+    const android = v.platform === 'android';
+    $('update-restart').textContent = android ? '继续安装' : '重启使用新版';
     $('update-current').textContent = v.current;
     $('update-automatic').checked = v.automatic;
-    $('update-state').textContent = v.staged ? '版本 '+v.staged+' 已准备好，重启后生效。'
+    $('update-state').textContent = v.staged ? '版本 '+v.staged+(android ? ' 已下载，请确认安装。' : ' 已准备好，重启后生效。')
       : v.available ? '发现新版本 '+v.available : v.checked && v.channel_version ? '本机 '+v.current+'，频道版本 '+v.channel_version : '尚未检查更新';
     $('update-notes').textContent = v.notes;
     $('update-apply').hidden = !v.available || !!v.staged;
@@ -1843,7 +1845,8 @@ if (window.pricePilotWindowsUpdates) {
       const result = await response.json();
       if (!response.ok) throw Error(result.error || '更新服务暂时不可用');
       draw(result);
-      if (action === 'restart') $('update-state').textContent = '正在重新打开定价AI…';
+      if (result.message) $('update-state').textContent = result.message;
+      else if (action === 'restart') $('update-state').textContent = '正在重新打开定价AI…';
     } catch (error) {
       if (updateState) draw(updateState);
       $('update-state').textContent = error.message;

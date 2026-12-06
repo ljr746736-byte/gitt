@@ -252,7 +252,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != self.server.authority or not hmac.compare_digest(path,"/open/"+device.secret):
             return self.reply(404,{"error":"请从定价AI打开"})
         nonce = secrets.token_urlsafe(18)
-        script = '<script nonce="'+nonce+'">window.pricePilotSession='+json.dumps(device.secret)+';window.pricePilotWindowsUpdates='+json.dumps(device.updates is not None)+';</script>'
+        script = '<script nonce="'+nonce+'">window.pricePilotSession='+json.dumps(device.secret)+';window.pricePilotUpdates='+json.dumps(device.updates is not None)+';</script>'
         page = device.page.replace("<script>",'<script nonce="'+nonce+'">').replace("</head>",script+"</head>",1)
         policy = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         self.reply(200,page,"text/html; charset=utf-8",policy)

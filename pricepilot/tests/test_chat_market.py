@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from email.message import Message
@@ -24,6 +25,7 @@ def sample(key,query,kind,**kwargs):
 
 class ChatMarket(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"PRICEPILOT_SERVICE_URL": ""}))
         temp=self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(agent,"DB_PATH",Path(temp)/"initial"))
         self.enterContext(patch.object(gpt_dialogue,"settings",gpt_dialogue.settings))
