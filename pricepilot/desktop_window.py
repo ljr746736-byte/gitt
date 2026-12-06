@@ -13,12 +13,15 @@ def main():
     from webviewpy import Webview
     from native_host import start, stop
     from windows_update import WindowsUpdates
+    from backend.windows_branding import refresh_shortcuts, window_icon
     window = Webview(debug=False)
     window.set_title("定价AI")
     window.set_size(1180, 800)
     root = Path(__file__).resolve().parent
     installed = Path(PRICEPILOT_INSTALL)
     launcher = installed / "PricePilot.exe"
+    artwork = window_icon(data, installed / "app" / "pricepilot.ico")
+    threading.Thread(target=refresh_shortcuts, args=(launcher, artwork), daemon=True).start()
     restart = threading.Event()
     def restart_after_response():
         if not restart.is_set():
@@ -31,7 +34,7 @@ def main():
     send = ctypes.windll.user32.SendMessageW
     send.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     for which, pixels in [(0,16),(1,32)]:
-        handle = icon(None, str(installed/"app"/"pricepilot.ico"), 1, pixels, pixels, 0x10)
+        handle = icon(None, str(artwork), 1, pixels, pixels, 0x10)
         if handle:
             send(window.get_window(), 0x80, which, handle)
     try:

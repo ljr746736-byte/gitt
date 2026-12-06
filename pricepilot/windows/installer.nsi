@@ -27,8 +27,8 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${STAGEDIR}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\定价AI.lnk" "$INSTDIR\PricePilot.exe"
-  CreateShortcut "$SMPROGRAMS\定价AI.lnk" "$INSTDIR\PricePilot.exe"
+  CreateShortcut "$DESKTOP\定价AI.lnk" "$INSTDIR\PricePilot.exe" "" "$INSTDIR\app\pricepilot.ico" 0
+  CreateShortcut "$SMPROGRAMS\定价AI.lnk" "$INSTDIR\PricePilot.exe" "" "$INSTDIR\app\pricepilot.ico" 0
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayName" "定价AI"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayVersion" "${APPVERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot" "DisplayIcon" "$INSTDIR\PricePilot.exe"
