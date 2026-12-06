@@ -24,7 +24,7 @@ class Unavailable(ValueError):
     pass
 
 
-CHAT_ONLINE_SECONDS = 12
+CHAT_ONLINE_SECONDS = 35
 _chat_deadline = ContextVar("chat_deadline", default=None)
 
 
@@ -92,8 +92,10 @@ class Service:
         # Only this worker performs I/O; it never writes conversation state.
         remaining = deadline - monotonic()
         timeout_message = "联网查询未及时完成，先按已知资料回答。"
-        if remaining <= 0 or not self.chat_slots.acquire(blocking=False):
+        if remaining <= 0:
             raise Unavailable(timeout_message)
+        if not self.chat_slots.acquire(blocking=False):
+            raise Unavailable("这台设备仍有联网请求进行中，请稍后再试。")
         messages = Queue()
         stopped = Event()
 

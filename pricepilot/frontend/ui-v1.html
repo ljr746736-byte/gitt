@@ -1030,7 +1030,7 @@ async function readTurn(response,onEvent){
   }
   throw Error('连接中断，尚未收到完整回答。');
 }
-const CHAT_RESPONSE_LIMIT_MS=25000;
+const CHAT_RESPONSE_LIMIT_MS=45000;
 async function postWithDeadline(path,payload,onEvent){
   const controller=new AbortController();
   const headers=localHeaders();
@@ -1790,13 +1790,13 @@ try{sid=localStorage.getItem(memoryKey);}catch{}
   $('model-check').onclick = async () => {
     const button=$('model-check'), result=$('model-check-result'), market=$('market-check-result');
     button.disabled=true;
-    result.textContent='GPT 正在回答一道示例题…';
+    result.textContent='正在用在线模型实际回答一道示例题…';
     market.textContent='海纳正在查一件商品…';
     try {
-      await Promise.all([[result,'model','GPT'],[market,'market','海纳']].map(async ([row,api,label])=>{
+      await Promise.all([[result,'model','在线模型'],[market,'market','海纳']].map(async ([row,api,label])=>{
         try {
           const data=await postWithDeadline('/api/'+api+'/check', {});
-          row.textContent=label+(data.ok?' 检测通过。':' 检测未通过。')+data.detail;
+          row.textContent=(data.provider || label)+(data.ok?' 检测通过。':' 检测未通过。')+data.detail;
         } catch(error) {
           row.textContent=label+' 检测未完成。'+error.message;
         }

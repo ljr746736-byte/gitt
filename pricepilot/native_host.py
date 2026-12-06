@@ -128,7 +128,7 @@ class Device:
                     _, _, _, model = gpt_dialogue.request_tool({}, [], "一家新店想试卖一个水杯，第一天应记录什么？", self.settings())
                 if not model:
                     raise gpt_dialogue.ProviderError("团队服务没有返回模型名称。")
-                return {"ok": True, "detail": f"模型已实际应答 · {model}"}
+                return {"ok": True, "provider": "DeepSeek" if model.lower().startswith("deepseek") else "GPT", "detail": f"模型已实际应答 · {model}"}
             except gpt_dialogue.ProviderError as error:
                 return {"ok": False, "detail": str(error)}
         if path == "/api/portfolio/import":

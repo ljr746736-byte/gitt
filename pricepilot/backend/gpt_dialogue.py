@@ -1,6 +1,8 @@
 """OpenAI Responses adapter for the pricing conversation."""
 import json
 import os
+from pathlib import Path
+import re
 from backend import research_activity as activity
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -25,6 +27,18 @@ FIELDS = {
     "tryons":"本次观察中试穿的人数", "purchases":"同批观察中的成交人数，明确零成交可填0",
 }
 MODEL = "gpt-6.2-astra"
+DEEPSEEK_MODEL = "deepseek-flash"
+DEEPSEEK_ORIGIN = "https://api.deepseek.com"
+
+def deepseek_key():
+    directory = os.getenv("CREDENTIALS_DIRECTORY")
+    if directory:
+        path = Path(directory) / "DEEPSEEK_API_KEY"
+        try:
+            return path.read_text().strip()
+        except FileNotFoundError:
+            return ""
+    return os.getenv("DEEPSEEK_API_KEY", "").strip()
 
 def reasoning_options(model):
     if model == MODEL or model.startswith(MODEL + "-"):
@@ -81,7 +95,21 @@ def request_tool(product, history, text, credentials=None, *, research_out=None)
         if research_out is not None:
             research_out.update(result["research"])
         return result["changes"], result.get("focus"), result["guidance"], result["model"]
-    instructions = ("你是服装店的定价助手。优先识别店主最后一句究竟在问什么。"
+    managed = os.getenv("PRICEPILOT_MANAGED_PROVIDER") == "1" and base == "https://api.openai.com/v1"
+    quick = managed and not re.search(r"(?:请|用|开启)?(?:GPT\s*)?深度(?:分析|思考|模式)", text, re.I)
+    prefer_gpt = re.search(r"(?:请|用|让|切换到|只用)\s*(?:ChatGPT|GPT)", text, re.I)
+    second_key = deepseek_key() if quick and not prefer_gpt else ""
+    if second_key:
+        try:
+            return _provider_tool(product, history, text, (second_key, DEEPSEEK_MODEL, DEEPSEEK_ORIGIN), research_out, True)
+        except ProviderError:
+            activity.emit("DeepSeek 本次未完成，正在尝试 GPT")
+    return _provider_tool(product, history, text, (key, model, base), research_out, quick)
+
+
+def _provider_tool(product, history, text, credentials, research_out, quick):
+    key, model, base = credentials
+    instructions = ("你是零售小店的定价助手。优先识别店主最后一句究竟在问什么。"
         "price 是比较售价与贡献，coupon 是优惠券，rent 是固定开支和保本件数，adjust 是据实际成交调价，"
         "market 是同款报价，method 是询问具体经营方法，clarify 是意思不明确。"
         "brief 是用一句话给结论，explain 是解释当前建议，experiment 是店主想知道如何试价，fee_limit 是扣除未知费用前每件还能承担多少费用。只提取本轮明确的新事实和纠正，quote 必须逐字来自本轮。撤回填 unknown。"
@@ -101,8 +129,20 @@ def request_tool(product, history, text, credentials=None, *, research_out=None)
     messages.append({"role":"user","content":text})
     body = {"model":model,"input":messages,"tools":[TOOL],"tool_choice":{"type":"function","name":TOOL["name"]},
             "parallel_tool_calls":False,"store":False}
-    body.update(reasoning_options(model))
-    data = submit(body,(key,model,base),timeout=240 if "reasoning" in body else 32)
+    if base == DEEPSEEK_ORIGIN:
+        body.pop("store")
+        body.pop("parallel_tool_calls")
+        body["reasoning"] = {"effort":"none"}
+        body["max_output_tokens"] = 1100
+        data = _post(body, credentials, 8)
+    elif quick:
+        if reasoning_options(model):
+            body["reasoning"] = {"effort":"low"}
+        body["max_output_tokens"] = 2048
+        data = _post(body, credentials, 24)
+    else:
+        body.update(reasoning_options(model))
+        data = submit(body,credentials,timeout=240 if "reasoning" in body else 32)
     try:
         if data.get("status") != "completed" or not isinstance(data.get("model"),str) or not data["model"]:
             raise ValueError()

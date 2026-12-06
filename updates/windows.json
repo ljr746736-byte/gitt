@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "version": "1.7.16",
-  "notes": "桌面和开始菜单使用已选定的蓝色价签图标，兼容 Windows 缩写路径。",
-  "bytes": 347654,
-  "sha256": "686659917b4fd383e342bad7f6453cba1de794a936f4d66ea87cf080c5f67dd6"
+  "version": "1.7.17",
+  "notes": "联网问答支持团队 DeepSeek Flash 快速模式和 GPT 回退，设置显示实际应答模型，优化现场问答等待。",
+  "bytes": 348325,
+  "sha256": "c59d76caa667ef056002b258a39cd19d05d23cbfc380d0326454dcc4e2318ec1"
 }

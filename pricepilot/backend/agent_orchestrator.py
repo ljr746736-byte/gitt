@@ -396,7 +396,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             status = "本轮按商品成本在本机核算"
         if key and not local_math and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
             try:
-                activity.emit("GPT 正在理解店主的问题","识别商品、经营数据和需要核对的外部资料。")
+                activity.emit("在线模型正在理解店主的问题","识别商品、经营数据和需要核对的外部资料。")
                 changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text, research_out=research)
                 for change in changes:
                     if _grounded(change, facts) and change["field"] not in choices:
@@ -696,7 +696,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
-    history[-1]["reply_badge"] = ("GPT 已回答" if actual_model else "联网未完成" if model_failure
+    history[-1]["reply_badge"] = (("DeepSeek 已回答" if actual_model.lower().startswith("deepseek") else "GPT 已回答") if actual_model else "联网未完成" if model_failure
                                     else "本机核算" if report else "本机处理")
     history[-1]["model_status"] = status
     if activity.current() and activity.current().events:
