@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "version": "1.7.17",
-  "notes": "联网问答支持团队 DeepSeek Flash 快速模式和 GPT 回退，设置显示实际应答模型，优化现场问答等待。",
-  "bytes": 348325,
-  "sha256": "c59d76caa667ef056002b258a39cd19d05d23cbfc380d0326454dcc4e2318ec1"
+  "version": "1.7.18",
+  "notes": "确认每件总成本包含哪些费用，再比较售价。保留商品全名、货号和规格，修改抽成后即时重算。",
+  "bytes": 351573,
+  "sha256": "dd52239cc8a450ec4a2b5b9e70bb85c69e0ab35265fe5bf29d7052d5da632084"
 }

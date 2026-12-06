@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import shop_portfolio, shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
+from backend import declared_cost, shop_portfolio, shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -84,7 +84,7 @@ def _extract(text: str, state: dict) -> dict:
                 break
 
     patterns = {
-        "unit_cost": r"(?:拿货价|进货价|进价|成本价|(?<!其他)(?<!变动)(?<!固定)(?<!分摊)成本)\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
+        "unit_cost": r"(?:拿货价|进货价|进价|成本价|(?<!其他)(?<!变动)(?<!固定)(?<!分摊)(?<!总)(?<!综合)(?<!全部)成本)\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
         "quantity": r"(?:进了|进货|数量|件数|库存)\s*(\d+)\s*(?:件|套|个)?",
         "reference_price": r"(?:当前售价|参考售价|现在卖|售价)\s*(?:是|为|约|[:：])?\s*(\d+(?:\.\d+)?)\s*元?",
     }
@@ -414,6 +414,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 model_failure = str(exc)
                 status = f"本轮使用本地规则 · {exc}"
 
+    if facts:
+        named = re.search(r"(?:商品名称|品名)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})",facts)
+        if named:
+            store.assign(product,"name",named[1].strip(),"user_input",named[0])
     reference = state.get("market_reference")
     old_product = state.get("product", {})
     changed = any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand"))
@@ -429,12 +433,20 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         reference = None
         state.pop("market_reference", None)
     if facts:
+        spec = re.search(r"(?:销售规格|商品规格)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})",facts)
+        if spec:
+            product["spec"] = spec[1].strip()
         normalized = store.normalize(facts)
         shop_questions.collect(product, normalized)
         if re.search(r"改成|改为|调到|调至|变成|变为|调整为|更正为", normalized):
             store.apply_corrections(product, normalized)
         if active and not choices:
             slots.reply_to_special(product,active,facts)
+    scope_changed = False
+    if action=="message":
+        scope_changed = declared_cost.update(product,old_product,text)
+    elif action in ("contract","capture") and (action=="contract" or extra.get("fields",{}).get("unit_cost") is not None):
+        product.pop("declared_unit_total",None)
     slots.sync_facts(ledger, product)
     if "invalid_fee" in product and "invalid_fee" not in old_product:
         ledger["fee_rate_pct"].update(status="pending",value=None,reason="invalid")
@@ -448,6 +460,11 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         basis = team_cost.choose(current, prior_basis, requested_cost, allow_defer=True)
         trace["cost_basis"] = basis
         inputs = team_cost.effective(inputs,basis)
+    declared = product.get("declared_unit_total")
+    cost_pending = declared and declared["scope"] != "before_fee" and not basis
+    if cost_pending:
+        inputs = {**inputs,"unit_cost":None}
+        local_math = False
     inputs=field_evidence.candidates(inputs,evidence)
     if inputs.get("coupon") and inputs.get("reference_price") and not inputs.get("candidate_prices"):
         inputs={**inputs,"candidate_prices":[inputs["reference_price"]]}
@@ -688,6 +705,31 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         if report:
             report["business_answer"] = dict(type="cost_preview" if revision["trial"] else "cost_revision",
                                              title=title, text=reply)
+    if declared and not basis:
+        if declared["scope"] != "before_fee":
+            note = declared_cost.prompt(product)
+            if report:
+                report["recommendation"].update(price=None,basis=note)
+                report["simulation"].update(price_floor=None,candidate_results=[])
+                report["sensitivity"]=[]
+                cost_question = scope_changed or action=="analyze" or (action=="message" and
+                    (unit_question or revision or re.search(r"成本|费用|卖|剩|赚|保本|试算|定价|抽成|售价|多少钱",text)))
+                if cost_question and not market_result and focus!="method" and not (
+                        report.get("business_answer",{}).get("type") in ("fit_feedback","stock_intent","poll","receipts")):
+                    report["business_answer"]={"type":"cost_basis","title":"核对每件总成本","text":note}
+                    reply=note
+                    if next_q and state.get("active_field"):
+                        ledger[state["active_field"]]["asked_turn"] = None
+                    state["active_field"]=None
+            elif scope_changed:
+                reply=note
+        elif scope_changed and not (inputs.get("candidate_prices") or market_result or business):
+            reply=f"已按每件 {declared['amount']:.2f} 元记录进货、包装和运费合计，后续只另扣未包含的费用。你想比较哪两个售价？"
+        if report and declared["scope"]=="before_fee":
+            report["formula"] = "单件贡献 = 商家结算收入 − 平台费用 − 抽成前整件成本 − 另付逐件费用。固定成本另列。"
+            for k,label_name in (("unit_cost","抽成前整件成本"),("other_variable_cost","另付逐件费用")):
+                if k in report.get("parameters",{}):
+                    report["parameters"][k]["label"]=label_name
     if model_failure and not actual_model:
         reply += "\n（本轮由本机回答，联网模型未返回可用答复。）"
     if label:

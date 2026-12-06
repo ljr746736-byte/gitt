@@ -86,6 +86,9 @@ def local_changes(text,product,pending):
         if m: assign(product,key,m[1],"user_input",m[0])
     if re.search(r"(?:无|没有|免)(?:平台|渠道)?(?:抽成|手续费|佣金)",s):
         assign(product,"fee_rate_pct",0,"user_input",s)
+    equal_expenses = re.search(r"(?:包装费?[和与、]运费|运费[和与、]包装费?)(?:都[是为]|各(?:是|为)?)\s*" + NUM, s)
+    if equal_expenses:
+        assign(product, "other_variable_cost", Decimal(equal_expenses[1]) * 2, "user_input", equal_expenses[0])
     pack = re.search(r"包装费?\s*" + NUM + r"\s*元",s)
     freight = re.search(r"(?:运费|物流费)\s*" + NUM + r"\s*元",s)
     if pack and freight:

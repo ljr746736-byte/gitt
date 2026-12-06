@@ -689,12 +689,15 @@ function render(data) {
   for (const id of ['profile','product-details']) {
     const box = $(id);
     box.replaceChildren();
-    if (!fields.length) box.textContent = '等待输入商品信息';
+    const declared=p.declared_unit_total;
+    if (!fields.length && !declared) box.textContent = '等待输入商品信息';
+    if(declared && declared.scope!=='before_fee')entry(box,'scenario-title','每件总成本 ¥'+Number(declared.amount).toFixed(2)+(declared.scope==='with_fee'?'（已含平台费）':'（范围待确认）'));
     for (const [k,label] of fields) {
       let value = Array.isArray(p[k]) ? p[k].join(' / ') : p[k];
       if(k==='goal') value = value==='orders' ? '先试成交' : '优先单件贡献';
       const line=entry(box,'field-row','');
-      entry(line,'',label);
+      const costLabel=declared?.scope==='before_fee'?({unit_cost:'抽成前整件成本（元）',other_variable_cost:'另付逐件费用（元）'})[k]:null;
+      entry(line,'',costLabel || label);
       entry(line,'',value);
     }
   }
