@@ -277,6 +277,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
 
     saved_only=bool(knowledge and action=="message" and re.search(r"知识库|上次查(?:过|到|的)|以前查(?:过|到|的)|之前查(?:过|到|的)",text)
                     and not re.search(r"再查|重新|也查|现在|今天|最新",text))
+    if action == "message":
+        shop_questions.restore_label(state["product"],state.get("history",[]))
     product = deepcopy(state.get("product", {}))
     if saved_only:
         query=(_extract(text,{"product":{}}).get("name") or product.get("name") or "")
@@ -299,6 +301,10 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     history = state.setdefault("history", [])
     active = state.get("active_field")
     choices, analyze, facts = slots.parse(text,active)
+    detail = shop_questions.product_detail_reply(product, text) if action == "message" else ""
+    if detail:
+        # The merchant is reading an existing item. The question is not a new product description.
+        choices, analyze, facts = {}, False, ""
     revision = store.cost_revision(text, product) if action == "message" else None
     if revision:
         choices, analyze, facts = {}, False, ""
@@ -415,11 +421,17 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                 status = f"本轮使用本地规则 · {exc}"
 
     if facts:
-        named = re.search(r"(?:商品名称|品名)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})",facts)
+        named = shop_questions.ITEM_NAME.search(facts)
         if named:
             store.assign(product,"name",named[1].strip(),"user_input",named[0])
     reference = state.get("market_reference")
     old_product = state.get("product", {})
+    old_name = old_product.get("name") or ""
+    parsed_name = product.get("name") or ""
+    if (parsed_name and parsed_name != old_name and parsed_name in old_name and
+            not re.search(r"换一|换成|改名|改为|商品名|品名|叫做|另一",text)):
+        store.assign(product,"name",old_name,old_product.get("_sources",{}).get("name","user_input"),
+                     old_product.get("_quotes",{}).get("name",old_name))
     changed = any(old_product.get(k) and product.get(k) != old_product[k] for k in ("name", "style_code", "brand"))
     if changed and facts:
         product.pop("barcode",None)
@@ -433,7 +445,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         reference = None
         state.pop("market_reference", None)
     if facts:
-        spec = re.search(r"(?:销售规格|商品规格)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})",facts)
+        spec = shop_questions.ITEM_SPEC.search(facts)
         if spec:
             product["spec"] = spec[1].strip()
         normalized = store.normalize(facts)
@@ -471,7 +483,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if action=="message" and inputs.get("unit_cost") is not None and inputs.get("candidate_prices"):
         activity.emit("本机核算候选价","进价 "+str(inputs["unit_cost"])+" 元，候选价 "+" / ".join(map(str,inputs["candidate_prices"]))+" 元。")
     market_plan = (market_chat.request(text,focus,inputs,state,market_enabled or bool(actual_model),research)
-                   if market_lookup and action=="message" and not local_math and not revision else None)
+                   if not detail and market_lookup and action=="message" and not local_math and not revision else None)
     if market_plan and evidence.get("imported_retail",{}).get("quotes") and re.search(r"导入|已存|档案里",text) and not re.search(r"联网|再查|刷新|最新",text):
         market_plan = None
     if merchant_question and market_plan and not re.search(r"查价|比价|搜|查一下|查同款|查.{0,12}(?:报价|评价)|网上|淘宝|京东",text):
@@ -549,10 +561,13 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             reply="先逐档比较售价扣进货、包装运费和平台费后的单件贡献，再按经营目标缩小候选范围。"
     # Keep merchant-specific qualitative advice from the model. Amounts, stock
     # claims, and follow-up questions remain grounded in the local ledger.
+    checked_guidance = guidance
+    for measurement in re.findall(r"(?<![\d.])\d+(?:\.\d+)?\s*(?:英寸|厘米|毫米|毫升|千克)",product.get("spec") or ""):
+        checked_guidance = checked_guidance.replace(measurement, "已知规格")
     if (actual_model and focus == "method" and guidance and not specific and not business
             and not settlement and not unit_question and not market_plan
             and not re.search(r"[0-9０-９￥¥$%？?]|[零一二两三四五六七八九十百千]+(?:元|块|折|成|件|单)|"
-                              r"多少|几[件单元]|请(?:问|提供|告诉)|能否|是否|售价为|现价|销量为|必然|保证", guidance)):
+                              r"多少|几[件单元]|请(?:问|提供|告诉)|能否|是否|售价为|现价|销量为|必然|保证", checked_guidance)):
         reply = guidance.strip()[:350]
         force = True
     if force and report and report["assumptions"] and not notices:
@@ -616,7 +631,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if market_plan:
         if market_plan["query"]:
             activity.emit("本轮查询",market_plan["query"]+" · "+"、".join(site_research.FACETS[k] for k in market_plan["kinds"]))
-        web_available=bool(actual_model and research)
+        web_available=bool(actual_model and research and not market_plan.get("exact_code"))
         market_result = market_chat.answer(market_plan, market_lookup, inputs, public_fallback=web_available)
         for item in market_result["items"]:
             activity.emit("采用的海纳参考资料",item["title"]+" · "+item["detail"],item.get("url",""))
@@ -708,12 +723,17 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     if declared and not basis:
         if declared["scope"] != "before_fee":
             note = declared_cost.prompt(product)
+            code_lookup = bool(market_result and market_plan.get("exact_code"))
+            if code_lookup:
+                reply = market_result["text"] + "\n" + note
             if report:
                 report["recommendation"].update(price=None,basis=note)
                 report["simulation"].update(price_floor=None,candidate_results=[])
                 report["sensitivity"]=[]
                 cost_question = scope_changed or action=="analyze" or (action=="message" and
                     (unit_question or revision or re.search(r"成本|费用|卖|剩|赚|保本|试算|定价|抽成|售价|多少钱",text)))
+                if code_lookup:
+                    report["business_answer"]={"type":"cost_basis","title":"同款报价与成本","text":reply}
                 if cost_question and not market_result and focus!="method" and not (
                         report.get("business_answer",{}).get("type") in ("fit_feedback","stock_intent","poll","receipts")):
                     report["business_answer"]={"type":"cost_basis","title":"核对每件总成本","text":note}
@@ -721,7 +741,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
                     if next_q and state.get("active_field"):
                         ledger[state["active_field"]]["asked_turn"] = None
                     state["active_field"]=None
-            elif scope_changed:
+            elif scope_changed and not code_lookup:
                 reply=note
         elif scope_changed and not (inputs.get("candidate_prices") or market_result or business):
             reply=f"已按每件 {declared['amount']:.2f} 元记录进货、包装和运费合计，后续只另扣未包含的费用。你想比较哪两个售价？"
@@ -730,6 +750,13 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
             for k,label_name in (("unit_cost","抽成前整件成本"),("other_variable_cost","另付逐件费用")):
                 if k in report.get("parameters",{}):
                     report["parameters"][k]["label"]=label_name
+    if detail and not business:
+        reply = detail
+        if next_q and state.get("active_field"):
+            ledger[state["active_field"]]["asked_turn"] = None
+        state["active_field"] = None
+        if report:
+            report["business_answer"] = {"type":"product_detail","title":"商品资料","text":reply}
     if model_failure and not actual_model:
         reply += "\n（本轮由本机回答，联网模型未返回可用答复。）"
     if label:
@@ -738,7 +765,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         history.append({"role":"user", "text":text, "at":_now()})
     history.append({"role":"assistant","text":reply,"at":_now(),"mode":mode,
                     "model":actual_model if mode=="gpt" else None, "question_field":state["active_field"] if next_q else None})
-    history[-1]["reply_badge"] = (("DeepSeek 已回答" if actual_model.lower().startswith("deepseek") else "GPT 已回答") if actual_model else "联网未完成" if model_failure
+    history[-1]["reply_badge"] = ((("DeepSeek" if actual_model.lower().startswith("deepseek") else "GPT") +
+                                   (" 已回答" if guidance and guidance in reply else " 参与分析")) if actual_model else "联网未完成" if model_failure
                                     else "本机核算" if report else "本机处理")
     history[-1]["model_status"] = status
     if activity.current() and activity.current().events:

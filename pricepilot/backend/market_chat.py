@@ -17,6 +17,10 @@ def request(text, focus, product, state, configured, model_plan=None):
     wants_reviews = bool(REVIEW.search(text))
     wants_prices = bool(PRICE.search(text) or focus == "market")
     deciding = bool(PRICING.search(text))
+    code = str(product.get("style_code") or "")
+    lookup_code = bool(configured and product.get("declared_unit_total") and not product.get("candidate_prices")
+                       and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{4,24}", code) and code in text
+                       and not re.search(r"只(?:保存|记录|登记|录入)|仅录入", text))
     waiting = state.get("market_waiting")
     prior = state.get("market_context") or {}
     retry = bool(prior and re.fullmatch(r"(?:麻烦|帮我)?(?:重新查|再查|再试|刷新)(?:一下|一次|一遍|看看)?[！!。？?]?",text.strip()))
@@ -25,9 +29,9 @@ def request(text, focus, product, state, configured, model_plan=None):
         if model_plan["kinds"]:
             explicit=True
             deciding=model_plan["deciding"]
-        elif not waiting and not retry:
+        elif not (waiting or retry or explicit or lookup_code):
             return None
-    if not explicit and not (configured and deciding):
+    if not explicit and not lookup_code and not (configured and deciding):
         return None
     name = product.get("name") or ""
     quoted = re.search(r"[「“\"]([^」”\"\n]{1,70})[」”\"]", text)
@@ -49,11 +53,15 @@ def request(text, focus, product, state, configured, model_plan=None):
     if (subject and subject in text and not re.search(r"进价|进货成本|运费|想卖|我卖|采购成本|手机号|密码|密钥|[，。？！：；]",subject)
             and not re.search(r"\d{11,}|@|https?://|sk-",subject,re.I)):
         query=subject
+    if lookup_code:
+        query = code
     if re.search(r"进价|进货价|进货成本|手机号|密码|密钥|电话|@|\d{11,}",query) or re.search(r"(?i)sk-(?:proj-)?[a-z0-9_-]{12,}|https?://|[?&](?:token|key)=",query):
         query=""
     if not explicit and prior.get("query")==query:
         return None
-    if model_plan and model_plan["kinds"]:
+    if lookup_code:
+        kinds = ["product", "review"] if wants_reviews else ["product"]
+    elif model_plan and model_plan["kinds"]:
         kinds=model_plan["kinds"]
     elif retry:
         kinds = prior["kinds"]
@@ -61,7 +69,7 @@ def request(text, focus, product, state, configured, model_plan=None):
         kinds = waiting["kinds"]
     else:
         kinds = (["product"] if wants_prices or deciding else []) + (["review"] if wants_reviews or (deciding and not wants_prices) else [])
-    return {"query":query, "name":name, "identity":[product.get("brand"),product.get("style_code"),product.get("spec")],
+    return {"query":query, "exact_code":code if lookup_code else "", "name":name, "identity":[product.get("brand"),product.get("style_code"),product.get("spec")],
             "kinds":kinds, "deciding":deciding, "refresh":retry or bool(re.search(r"重新查|再查|刷新|最新",text)),
             "explicit":explicit,"topics":[w for w in (model_plan or {}).get("topics",[]) if isinstance(w,str) and
             1<len(w)<=18 and w in text and re.fullmatch(r"[一-龥A-Za-z]+",w) and
@@ -96,7 +104,12 @@ def answer(plan, fetch, product, *, public_fallback=False):
                 paragraphs.append(label+"暂时没查到。"+result["error"])
             continue
         snap = result["snapshot"]
-        rows = [r for r in snap["offers"] if _relevant(r["title"],query,plan["name"])]
+        if plan.get("exact_code"):
+            code_parts = (re.escape(c) for c in plan["exact_code"] if c != "-")
+            code_pattern = re.compile(r"(?<![a-z0-9])" + r"[\s-]*".join(code_parts) + r"(?![a-z0-9])", re.I)
+            rows = [row for row in snap["offers"] if code_pattern.search(row["title"])]
+        else:
+            rows = [r for r in snap["offers"] if _relevant(r["title"],query,plan["name"])]
         stamp = snap["checked_at"]
         when = "历史记录" if result.get("cached") else "本次查询"
         if result.get("error"):
@@ -115,6 +128,8 @@ def answer(plan, fetch, product, *, public_fallback=False):
             quotes = "、".join(f"{r['source']}{r['price_type']} {r['price']:g} 元" +
                               ("（"+(r.get("conditions") or "优惠资格待核对")+"）" if kind=="deal" else "") for r in examples)
             paragraphs.append(f"「{query}」可参考{len(rows)}条商品报价，{quotes}（{when}）。")
+            if plan.get("exact_code"):
+                paragraphs.append("报价标题匹配了款号，尺码、成色和优惠条件还要对照商品页。")
             candidates=product.get("candidate_prices") or []
             if kind=="product" and candidates and plan.get("name") and plan["name"].casefold() in query.casefold():
                 high=max(candidates)

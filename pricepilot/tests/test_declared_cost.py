@@ -90,3 +90,47 @@ class DeclaredCostConversation(unittest.TestCase):
         r = self.say("进了10条牛仔裤，这批总成本是1285元。")
         self.assertNotIn("declared_unit_total", r["state"]["product"])
         self.assertNotEqual(r["state"]["product"].get("unit_cost"), 1285)
+
+    def test_one_conversation_switches_from_label_to_size_to_reference_and_money(self):
+        # These catalog prices are controlled fixtures, not market observations.
+        calls = []
+        def market(query, kind, refresh):
+            calls.append((query, kind))
+            offers = [{"title": title, "price": price, "source": "验收门店", "price_type": "标价", "url": "https://example.org/shop"}
+                      for title, price in [("Levi's 505 00505-0216", 189), ("相似款 0050502169", 99)]]
+            return {"snapshot":{"checked_at":"2026-12-06","provider":"测试数据","offers":offers}}
+        def send(text):
+            result = agent.handle_message(self.sid, text, market_lookup=market, market_enabled=True)
+            self.sid = result["session_id"]
+            return result
+        first = send(JEANS)
+        self.assertEqual(calls, [("005050216", "product")])
+        self.assertIn("189 元", first["reply"])
+        self.assertNotIn("99 元", first["reply"])
+        self.assertIn("128.50", first["reply"])
+        size = send("我问的是裤子的尺码，怎么向顾客解释？")
+        self.assertIn("腰围 32 英寸", size["reply"])
+        self.assertIn("裤内长 30 英寸", size["reply"])
+        self.assertNotIn("成本", size["reply"])
+        reply = send("已含包装和运费，平台抽成另算。线下没有抽成。卖169元和199元，每件剩多少？")["reply"]
+        self.assertIn("40.5", reply)
+        self.assertIn("70.5", reply)
+
+    def test_automatic_sku_search_honors_opt_out_and_empty_results(self):
+        from unittest.mock import Mock
+        lookup = Mock(return_value={"snapshot":{"checked_at":"2026-12-06","provider":"测试","offers":[]}})
+        agent.handle_message(None, JEANS+"请不要联网。", market_lookup=lookup, market_enabled=True)
+        lookup.assert_not_called()
+        r = agent.handle_message(None, JEANS, market_lookup=lookup, market_enabled=True)
+        self.assertIn("没有能核对来源", r["reply"])
+        self.assertIn("包括哪些费用", r["reply"])
+
+
+    def test_answer_legacy_size_question_from_verified_item_history(self):
+        state = self.say(JEANS)["state"]
+        state["product"].pop("spec")
+        state["product"]["name"] = "牛仔裤"
+        agent.save_session(self.sid, state)
+        r = self.say("我问的是裤内长多少？")
+        self.assertIn("30 英寸", r["reply"])
+        self.assertNotIn("成本", r["reply"])

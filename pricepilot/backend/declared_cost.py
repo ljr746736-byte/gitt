@@ -99,4 +99,7 @@ def prompt(product):
         return first + "你说包装和运费另付。若这笔钱只是进货价，可以回复“只是进货价，包装和运费合计 X 元”。"
     if declared.get("packed"):
         return first + "包装和运费已经算在里面了。平台抽成也含在里面，还是按售价另扣？"
-    return first + "这笔钱包括哪些费用？例如“只是进货价”或“已含包装和运费，平台抽成另算”。"
+    identity = product.get("name") or "商品"
+    return (f"{identity}每件总成本 {declared['amount']:.2f} 元。如果它已含卖出一件的所有逐件费用，"
+            f"卖 {declared['amount']:.2f} 元刚好收回这笔成本。你报的成本包括哪些费用？"
+            "例如“只是进货价”或“已含包装和运费，平台抽成另算”。")

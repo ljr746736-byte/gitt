@@ -7,6 +7,56 @@ def decimal_value(number):
     return Decimal(str(number))
 
 
+ITEM_NAME = re.compile(r"(?:商品名称|品名)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})")
+ITEM_SPEC = re.compile(r"(?:销售规格|商品规格)(?:是|为|[：:])\s*([^，。；,;！？?!]{1,80})")
+
+
+def restore_label(product, history):
+    code = product.get("style_code")
+    if not code or product.get("spec"):
+        return
+    for turn in reversed(history):
+        if turn.get("role") != "user":
+            continue
+        text = turn.get("text", "")
+        identity = re.search(r"(?:货号|款号|SKU)\s*(?:是|为|[：:])?\s*([a-z0-9_-]+)", text, re.I)
+        if not identity:
+            continue
+        if identity[1].casefold() != str(code).casefold():
+            break
+        spec = ITEM_SPEC.search(text)
+        if spec:
+            product["spec"] = spec[1].strip()
+            name = ITEM_NAME.search(text)
+            if name and (product.get("name") or "") in name[1]:
+                product["name"] = name[1].strip()
+            break
+
+
+def product_detail_reply(product, text):
+    """Answer a direct catalog question from the current item's recorded details."""
+    subject = re.split(r"(?:我(?:只)?问的是|我只想知道|我想问的是)",text)[-1]
+    if re.search(r"商品名称|(?:销售|商品)规格[是为：:]|改为|改成|更新为|更正为",subject):
+        return ""
+    if not re.search(r"[？?]|多少|什么|怎么|如何|解释|告诉我|再说一遍",subject):
+        return ""
+    if re.search(r"同款|行情|价格|比价|报价|定价|售价|成本|能剩|卖多少|赚|试卖|抽成|利润|降价|评价|偏大|偏小|销量|合不合|合适|选哪|适合|退货|怎么量|如何测|怎么测",subject):
+        return ""
+    if re.search(r"尺码|腰围|裤内长|规格",subject) and re.search(
+            r"(?:尺码|腰围|裤内长|规格)(?:.{0,3}是多少|是(?:什么|啥)|多少|怎么(?:看|读|理解|解释)|是什么意思)|"
+            r"(?:解释|介绍|再说一遍|告诉我)|(?:什么|哪个)(?:尺码|规格)",subject):
+        spec = product.get("spec")
+        if not spec:
+            return "档案里还没有这件商品的规格。把标签上的尺码或规格发给我，我可以按原文解释。"
+        answer = f"你录入的规格是{spec}。"
+        if "腰围" in spec and "裤内长" in spec:
+            answer += "腰围指腰部一圈，裤内长指从裆部沿裤腿内侧到裤脚的长度。"
+        return answer
+    if re.search(r"(?:货号|款号|型号)(?:是(?:什么|多少|哪)|多少|是啥)",subject):
+        return ("这件商品的款号是 " + product["style_code"] + "。") if product.get("style_code") else "档案里还没有这件商品的款号。"
+    return ""
+
+
 def coupon_terms(p, s):
     if re.search(r"无券|不用券|没有(?:店铺|优惠)?券|取消(?:店铺|优惠)?券", s):
         p.pop("coupon", None)
