@@ -62,7 +62,7 @@ def assign(p,key,value,source,quote):
         try: amounts=[Decimal(i.strip()) for i in vals]
         except InvalidOperation: return
         if any(not x.is_finite() or x<0 or x>10000000 or x.as_tuple().exponent < -2 for x in amounts): return
-        if key in ("candidate_prices","quantity") and min(amounts)<=0: return
+        if key == "candidate_prices" and min(amounts)<=0: return
         if key=="fee_rate_pct" and amounts[0]>=100: return
         if key in ("quantity","tryons","purchases") and amounts[0]!=int(amounts[0]): return
         if key=="candidate_prices": p[key]=sorted(set(map(float,amounts)))
@@ -95,7 +95,12 @@ def local_changes(text,product,pending):
         total = Decimal(pack[1]) + Decimal(freight[1])
         assign(product,"other_variable_cost",total,"user_input",s)
     m=re.search(NUM+r"\s*(?:元|块)?\s*(?:还是|或(?:者)?|对比|和)\s*"+NUM+r"\s*(?:元|块)?",s)
-    if m:
+    multi = re.search(r"(?:候选(?:售价|价格|价)?|比较|对比|试卖价)(?:分别)?(?:是|为)?\s*"
+                      r"([0-9]+(?:\.[0-9]{1,2})?\s*元?(?:\s*(?:、|,|，|/|和|或)\s*[0-9]+(?:\.[0-9]{1,2})?\s*元?){2,11})(?![0-9.])",s)
+    if multi:
+        values = re.findall(r"[0-9]+(?:\.[0-9]{1,2})?", multi[1])
+        assign(product,"candidate_prices",",".join(values),"user_input",multi[0])
+    elif m:
         assign(product,"candidate_prices",m[1]+","+m[2],"user_input",m[0])
     else:
         trial = re.search(r"(?:如果卖|换成卖|试卖|改卖|卖到|只看)\s*"+NUM+r"\s*(?:元|块)",s)

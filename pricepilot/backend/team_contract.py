@@ -68,9 +68,8 @@ def preview(payload, index=0):
     stock=product.get("current_inventory",product.get("inventory_units"))
     if stock is not None:
         stock=field_evidence.number(stock,"盘点库存",integer=True)
-        if stock:
-            fields["quantity"]=stock
-        else:
+        fields["quantity"]=stock
+        if not stock:
             notes.append("盘点库存为 0 件，暂时没有现货可售。")
     for name in ("ProductAttribute", "TrialPlan"):
         if payload.get(name):

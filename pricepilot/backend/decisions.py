@@ -25,6 +25,9 @@ def record(state, payload):
     price=payload.get("price")
     if outcome=="accept":
         candidates=report["simulation"]["candidate_results"]
+        decision = report.get("business_answer") or {}
+        if decision.get("type") == "price_decision":
+            candidates = [{"price":r["price"], "feasible":r["eligible"]} for r in decision["rows"]]
         if type(price) not in (int,float) or not any(r["feasible"] and r["price"]==price for r in candidates):
             raise ValueError("请从已达到贡献底线的候选售价中选择")
     elif outcome=="defer" and price is None:
@@ -35,7 +38,7 @@ def record(state, payload):
     if last and (last["outcome"], last["price"]) == (outcome,price):
         return last
     item={"decision_id":str(uuid.uuid4()), "report_id":key, "recorded_at":datetime.now(timezone.utc).isoformat(),
-          "outcome":outcome, "price":price, "currency":"CNY", "model_version":"team-engine/94b5668",
+          "outcome":outcome, "price":price, "currency":"CNY", "model_version":(report.get("business_answer") or {}).get("model_revision", "team-engine/94b5668"),
           "is_simulated":bool(report.get("team_import",{}).get("is_simulated")), "auto_execute":False}
     state.setdefault("decisions",[]).append({**item,"report_snapshot":report})
     return item

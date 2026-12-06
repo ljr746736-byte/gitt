@@ -1,5 +1,6 @@
 """Single-SKU segmented choice scenario for comparable ordinary sale prices."""
 import math
+from backend.hcmp.model import ConsumerSegment, ProductAlternative, choice_probabilities
 from backend import store_dialogue
 from backend.retail_evidence import amount
 
@@ -35,21 +36,27 @@ def evaluate(product, data):
         counts = [int(amount(group.get(k), "选择人数", integer=True)) for k in ("own","peer","outside")]
         if not counts[0] or not counts[2] or sum(counts)>100000:
             raise ValueError("每组需至少一人选本店、一人不买，人数合计不能超过十万")
-        segments.append((counts, positive(group.get("half"), "本店相对不买的选择比减半时的加价")))
+        own, peer, outside = counts
+        beta = math.log(2) / positive(group.get("half"), "本店相对不买的选择比减半时的加价")
+        segment = ConsumerSegment(str(len(segments)), sum(counts), beta,
+                                  attribute_weights={"peer": math.log(peer / own) if peer else 0},
+                                  intercept=math.log(own / outside) + beta * reference,
+                                  evidence_label="merchant_scenario")
+        peers = [ProductAlternative("peer", competitor, {"peer": 1}, is_own=False)] if peer else []
+        segments.append((segment, peers))
     cost_known = all(product.get(k) is not None for k in ("unit_cost","other_variable_cost","fee_rate_pct"))
-    rows = []
+    rows, outcomes = [], []
     for price in prices:
         demand = 0.0
-        for counts, half in segments:
-            alternatives = (price, competitor, reference)
-            log_weights = [math.log(n)-math.log(2)*(p-reference)/half if n else -math.inf
-                           for n,p in zip(counts, alternatives)]
-            peak = max(log_weights)
-            weights = [math.exp(w-peak) for w in log_weights]
-            demand += sum(counts)*weights[0]/sum(weights)
+        for segment, peers in segments:
+            result = choice_probabilities(segment, [ProductAlternative("own", price), *peers])
+            demand += segment.market_opportunities * result["alternatives"][0]["choice_probability"]
         sold = min(demand, float(stock)) if stock is not None else demand
         unit = store_dialogue.contribution(product,price) if cost_known else None
         rows.append(dict(price=price, units=round(sold,2), contribution=round(float(unit)*sold,2) if unit is not None else None))
+        outcomes.append(dict(**rows[-1], unit=float(unit) if unit is not None else None,
+                             remaining=round(float(stock)-sold,2) if stock is not None else None,
+                             eligible=unit is not None and unit > 0 and float(unit) >= (product.get("min_unit_contribution") or 0)))
     heading = "假设试算 · " + str(product["name"]) + "。在两家都卖 %g 元时填写各人群的选择人数，对手现价 %g 元。" % (reference, competitor)
     stock_note = "未填库存，件数按潜在需求展示。" if stock is None else f"本轮最多可售 {int(stock)} 件。"
     lines = [heading,stock_note]
@@ -61,4 +68,8 @@ def evaluate(product, data):
     if not cost_known:
         lines.append("进价、逐件费用或抽成待补，暂无法比较贡献。")
     lines.append("顾客偏好和价格敏感度由店主假设。用同款同渠道的实付、退货和客流复测后，再决定是否调价。")
-    return dict(type="competition",title="与另一家店竞争时，两档售价会怎样？",text="\n".join(lines),rows=rows,assumptions=data)
+    metric = "units" if product.get("goal") == "orders" else "contribution"
+    allowed = [row for row in outcomes if row["eligible"] and row["units"] > 0]
+    winners = [row for row in allowed if row[metric] == max(r[metric] for r in allowed)]
+    chosen = winners[0]["price"] if len(winners) == 1 else None
+    return dict(outcomes=outcomes, trial_price=chosen, type="competition",title="与另一家店竞争时，两档售价会怎样？",text="\n".join(lines),rows=rows,assumptions=data)

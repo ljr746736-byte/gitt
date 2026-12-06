@@ -2,6 +2,10 @@
 
 [查看每一步提交](https://github.com/ljr746736-byte/gitt/commits/windows-updates/) · [查看应用源码](pricepilot) · [下载免安装试算页](https://raw.githubusercontent.com/ljr746736-byte/gitt/windows-updates/try/PricePilot-Try.html)
 
+## 1.7.22 · 比较各档售价
+
+在「更多工具 → 比较各档售价」按同一批客流或可比营业时段看各档的单件贡献、件数和总贡献。问“综合这些资料，哪个价最合适？”也能得到同一结果。[计算方法与短袖算例](pricepilot/docs/PRICE_DECISIONS.md)
+
 ## 1.7.9 · 整店一个月要卖多少才保本？
 
 Windows 打开「设置 → 更新设置 → 检查更新」，下载后重启。手机把拍吊牌、语音和提问放在一起。电脑可以边问边看核算结果。

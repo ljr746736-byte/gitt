@@ -1,5 +1,6 @@
 """Evidence from one garment; all amounts are CNY per piece unless stated."""
 from decimal import Decimal, InvalidOperation
+from backend import trial_periods
 
 
 def amount(value, label, *, optional=False, integer=False):
@@ -72,10 +73,14 @@ def sale(row, product_id=None, simulated=False):
         reason = "单价、件数、折扣、退款或实收尚未填写"
     elif price * units - discount - refunds != net:
         reason = f"账目不符，应收 {price * units - discount - refunds:.2f} 元，登记实收 {net:.2f} 元"
-    return {"source":short(row.get("source") or row.get("store")) or "门店记录",
+    normalized = {"source":short(row.get("source") or row.get("store")) or "门店记录",
             "date":short(row.get("date") or row.get("business_date"),32),"units":int(units) if units is not None else None,
             "net":float(net) if net is not None else None, "price":float(price) if price is not None else None,
             "contribution":float(net-cost) if not reason and cost is not None else None, "reason":reason}
+    period = trial_periods.period_fields(row, normalized)
+    if period:
+        normalized["trial_period"] = period
+    return normalized
 
 
 def import_records(payload, product_id, simulated):

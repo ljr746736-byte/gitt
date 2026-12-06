@@ -304,7 +304,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <details class="card ux-details"><summary>模型与数据说明</summary><div class="tiny">联网时，相关商品资料和最近对话会经团队服务发送给模型。成本底线与候选价由本机程序计算。<br><br>当前可用文字对话。情景销量是试算，实际试卖价由店主决定。</div></details>
 </div></details>
 <details id="other-tools" class="workspace-fold"><summary>更多工具</summary><div class="capture-tools">
-<button type="button" class="btn ghost" id="open-compete">比较竞争情景</button><button type="button" class="btn ghost" id="open-shop-quote">核对同款报价</button><button type="button" class="btn ghost" id="open-shop-sale">核对实际收款</button><button class="btn ghost" data-intake="manual">手工录入</button><button class="btn ghost" id="open-team">导入团队商品</button><button class="btn ghost" data-study>记录询价 / 试卖</button><button class="btn ghost" id="analyze">重新分析现有资料</button></div><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
+<button type="button" class="btn ghost" id="open-compete">比较竞争情景</button><button type="button" class="btn ghost" id="open-shop-quote">核对同款报价</button><button type="button" class="btn ghost" id="open-shop-sale">核对实际收款</button><button class="btn ghost" data-intake="manual">手工录入</button><button class="btn ghost" id="open-team">导入团队商品</button><button class="btn ghost" data-study>记录询价 / 试卖</button><button class="btn ghost" id="analyze">比较各档售价</button></div><section class="quick-sheet" aria-labelledby="quick-title" id="quick-sheet">
 <div class="quick-intro"><h2 id="quick-title">成本速算</h2><p>比较两个标价扣掉进价后各剩多少。</p></div>
 <form id="quick-form"><div class="quick-fields">
 <label>每件进价（元）<input type="number" inputmode="decimal" min="0" max="10000000" step=".01" id="quick-cost" required placeholder="如 12"></label>
@@ -409,7 +409,7 @@ body{color:var(--ink);letter-spacing:0}.app{grid-template-columns:202px minmax(0
 <details id="intake-check"><summary>核对或手动填写商品资料</summary><div class="field-grid">
 <label>商品名称<input id="fi-name" maxlength="80"></label><label>型号 / 货号<input id="fi-style_code" maxlength="80"></label>
 <label>品牌<input id="fi-brand" maxlength="80"></label><label>包装规格 / 材质<input id="fi-spec" maxlength="80"></label>
-<label>商品条码 / ISBN<input id="fi-barcode" inputmode="numeric" maxlength="20"></label><label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label><span id="qty-caption">当前库存（件）</span><input id="fi-quantity" type="number" min="1" step="1"></label>
+<label>商品条码 / ISBN<input id="fi-barcode" inputmode="numeric" maxlength="20"></label><label>进货单价（元/件）<input id="fi-unit_cost" type="number" min="0" step="0.01"></label><label><span id="qty-caption">当前库存（件）</span><input id="fi-quantity" type="number" min="0" step="1"></label>
 <label>吊牌标价（元）<input id="fi-tag_price" type="number" min="0" step="0.01"></label><label>包装、运费等（元/件）<input id="fi-other_variable_cost" type="number" min="0" step="0.01"></label>
 <label>渠道费率（%）<input id="fi-fee_rate_pct" type="number" min="0" max="99.99" step="0.01"></label><label>最低贡献（元/件）<input id="fi-min_unit_contribution" type="number" min="0" step="0.01"></label>
 <label>要比较的售价（元）<input id="fi-candidate_prices" placeholder="例如 19，29"></label><label>本次试卖目标<select id="fi-goal"><option value="">暂不指定</option><option value="orders">优先成交</option><option value="contribution">优先贡献</option></select></label>
@@ -611,7 +611,10 @@ let shownReport=null;
 function renderDecision(data){
   shownReport=data.report_id;$('decision-panel').hidden=!shownReport;
   const select=$('decision-price');select.replaceChildren(new Option('请选择',''));
-  for(const r of data.report?.simulation?.candidate_results||[])if(r.feasible)select.add(new Option('以 '+r.price+' 元试卖',String(r.price)));
+  const decision = data.report?.business_answer;
+  const choices = decision?.type === 'price_decision' ? decision.rows.filter(r=>r.eligible) :
+    (data.report?.simulation?.candidate_results || []).filter(r=>r.feasible);
+  for(const r of choices)select.add(new Option('以 '+r.price+' 元试卖',String(r.price)));
   select.add(new Option('暂缓决定','defer'));
   const saved=data.decision;
   if(saved)select.value=saved.outcome==='accept'?String(saved.price):'defer';
@@ -779,6 +782,34 @@ function render(data) {
       entry(parameters,'scenario-line',slot.label+'　'+names[slot.status]+(slot.reason==='skipped'?'（已跳过）':'')+value);
     }
     for(const assumption of r.assumptions||[])entry(parameters,'tiny','试算假设 · '+assumption);
+  }
+  if(r.business_answer?.type==='price_decision'){
+    const answer=r.business_answer;
+    const price=answer.trial_price;
+    entry(box,'tiny',answer.scope+' · 按'+answer.objective+'比较');
+    const groups=answer.groups?.length ? answer.groups : [{label:'',rows:answer.rows}];
+    for(const group of groups){
+      if(group.label)entry(box,'section-title',group.label);
+      for(const row of group.rows){
+        const item=entry(box,'scenario-line','');
+        const title=document.createElement('strong');
+        title.textContent='¥'+row.price+(row.price===price?' · 建议先试':'');
+        item.append(title);
+        const units=row.stock_units_per100 ?? row.units ?? row.per100;
+        const total=row.stock_contribution_per100 ?? row.contribution ?? row.per100_contribution;
+        const result=['每件贡献 '+row.unit.toFixed(2)+' 元'];
+        if(units!=null)result.push((row.paid!=null && row.stock_units_per100==null?'每百人折合实卖 ':'预计售 ')+units+' 件');
+        if(total!=null)result.push('总贡献 '+total.toFixed(2)+' 元');
+        if(row.remaining!=null)result.push('余货 '+row.remaining+' 件');
+        if(row.required_units!=null)result.push('需卖 '+row.required_units+' 件，追平 '+row.baseline_price+' 元卖 10 件');
+        if(row.basis)result.push(row.basis);
+        if(!row.eligible)result.push(answer.method==='no_stock'?'无现货':'未达到贡献底线');
+        entry(item,'tiny',result.join('，'));
+      }
+    }
+    $('kpi-price').textContent=price==null?'待验证':'¥'+price;
+    if(r.parameters)box.append(parameters);
+    return;
   }
   if(['poll','competition','receipts','cost_basis','cost_preview'].includes(r.business_answer?.type)){
     $('kpi-price').textContent=r.business_answer.type==='cost_preview'?'试算':r.business_answer.type==='receipts'?'待决策':'待试卖';

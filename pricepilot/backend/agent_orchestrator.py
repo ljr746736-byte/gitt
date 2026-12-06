@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 from threading import Lock
-from backend import declared_cost, shop_portfolio, shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
+from backend import price_decision, declared_cost, shop_portfolio, shop_competition, merchant_decisions, photo_proof, team_cost, price_poll, field_evidence, team_contract, retail_evidence, sales_questions, market_chat, site_research, research_activity as activity
 from backend import store_dialogue as store, gpt_dialogue as gpt, shop_questions, dialogue_state as slots, dialogue_report
 
 _SESSION_LOCKS = [Lock() for _ in range(32)]
@@ -351,6 +351,13 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
     model_failure = None
     mode, status = "rules", ("本轮按已知资料在本机处理" if key else initial)
     evidence = state.get("field_evidence", {})
+    last_answer = (state.get("last_report") or {}).get("business_answer", {})
+    decision_followup = (action == "message" and last_answer.get("type") == "price_decision"
+                         and bool(price_decision.FOLLOW_UP.fullmatch(text)))
+    decision_requested = action == "analyze" or decision_followup or (action == "message" and bool(price_decision.REQUEST.search(text)))
+    if last_answer.get("type") == "price_decision" and action in ("capture", "observation", "remove_observation", "shop_record"):
+        decision_requested = True
+    decision_poll = None
     label = ""
     if action in ("capture","contract","shop_record","competition","observation","remove_observation"):
         evidence = state.setdefault("field_evidence",{})
@@ -409,7 +416,14 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         if key and not local_math and not re.search(r"(?:不要|不用|不必|别|不准|不允许|先不)(?:再)?联网|离线|断网",text) and (not (choices or analyze) or any(ch.isdigit() for ch in facts)):
             try:
                 activity.emit("在线模型正在理解店主的问题","识别商品、经营数据和需要核对的外部资料。")
-                changes, focus, guidance, actual_model = gpt.request_tool(state.get("product", {}), history, text, research_out=research)
+                context = history
+                if decision_requested and all(product.get(k) == state.get("product",{}).get(k) for k in ("name","brand","style_code")):
+                    decision_poll = price_poll.Polls(DB_PATH).summary(sid,product)
+                    aggregates = price_decision.inputs_for_ai(evidence, decision_poll)
+                    if aggregates:
+                        context = [*history, {"role":"assistant","text":"当前商品的分类证据汇总："
+                                   + "\n".join(aggregates)[:1050]}]
+                changes, focus, guidance, actual_model = gpt.request_tool(product, context, text, research_out=research)
                 for change in changes:
                     if _grounded(change, facts) and change["field"] not in choices:
                         # Keep deterministic readings of explicit amounts in this turn, including fee sums.
@@ -502,7 +516,7 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         market_plan = None
     block=shop_questions.blocking_question(inputs)
     exact=not block and all(inputs.get(k) is not None for k in slots.CORE[:4])
-    force=bool(business or market_plan or revision) or state.get("analysis_requested",False) or action in ("capture","contract","shop_record","competition","observation","remove_observation","refresh_evidence")
+    force=bool(decision_requested or business or market_plan or revision) or state.get("analysis_requested",False) or action in ("capture","contract","shop_record","competition","observation","remove_observation","refresh_evidence")
     settlement = bool(inputs.get("coupon") and ("券" in text or re.search(r"承担|补给|出资|自己出", text)))
     unit_question = bool(inputs.get("candidate_prices") and inputs.get("unit_cost") is not None and
                          re.search(r"每(?:卖一|一)?件.{0,10}(?:剩|留|赚)|各剩多少|各留多少",text))
@@ -636,6 +650,8 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         report["business_answer"] = response
         reply = response["text"]
         if response["type"] == "observed_trial":
+            evidence = state.setdefault("field_evidence", {})
+            evidence["chat_trial"] = {k:business[k] for k in ("rows","comparable","simulated","buyers_only","issue") if k in business}
             report["recommendation"].update(price=response.get("trial_price"), basis=response["text"].splitlines()[-1])
         if not actual_model:
             status = "本轮由本机核算 · " + ("情景假设" if response.get("simulated") else "店主提供的信息")
@@ -783,6 +799,29 @@ def _turn(sid, text, action, extra, market_lookup=None, market_enabled=False, kn
         state["active_field"] = None
         if report:
             report["business_answer"] = {"type":"product_detail","title":"商品资料","text":reply}
+    if (decision_requested and report and not (detail or business or settlement or revision or block or cost_pending)
+            and not (basis and basis["choice"]=="defer")):
+        decision_poll = price_poll.Polls(DB_PATH).summary(sid,product)
+        decision_inputs = {**inputs, "candidate_prices": product.get("candidate_prices") or []}
+        quantity_quote = product.get("_quotes", {}).get("quantity", "")
+        if (product.get("_sources", {}).get("quantity", "").startswith("user_input")
+                and re.search(r"进货|进了|采购", quantity_quote) and not re.search(r"库存|现货|盘点|剩余|还剩", quantity_quote)):
+            decision_inputs.pop("quantity", None)
+        decision = price_decision.compare(decision_inputs, evidence, decision_poll)
+        if decision:
+            if reference and decision["trial_price"] is not None:
+                delta = round(decision["trial_price"] - reference["price"], 2)
+                comparison = "相同" if not delta else f"{'高' if delta>0 else '低'} {abs(delta):g} 元"
+                decision["text"] += f" 与选用的 {reference['price']:g} 元报价相比，建议价{comparison}。"
+            report["business_answer"] = decision
+            reply = decision["text"]
+            if decision_followup:
+                examples = decision["calculation"].splitlines()[:3]
+                reply = reply + "\n" + "\n".join(examples)
+            report["recommendation"].update(price=decision["trial_price"], basis=reply)
+            if next_q and state.get("active_field"):
+                ledger[state["active_field"]]["asked_turn"] = None
+            next_q, state["active_field"] = None, None
     if model_failure and not actual_model:
         reply += "\n（本轮由本机回答，联网模型未返回可用答复。）"
     if label:

@@ -53,7 +53,7 @@ def capture(product, evidence, body):
         elif k in TEXT and isinstance(v,str) and 0 < len(v.strip()) <= 80:
             confirmed[k] = v.strip()
         elif k in NUMBERS:
-            confirmed[k] = number(v,NUMBERS[k],k=="quantity",1 if k=="quantity" else 0)
+            confirmed[k] = number(v,NUMBERS[k],k=="quantity",1 if k=="quantity" and source=="invoice" else 0)
             if k=="fee_rate_pct" and confirmed[k]>=100:
                 raise ValueError("渠道费率必须小于 100%")
         elif k=="candidate_prices" and isinstance(v,list) and 1<=len(v)<=12:
@@ -100,6 +100,11 @@ def observation(evidence, body):
     rows=evidence.setdefault("observations",[])
     if len(rows)>=120: raise ValueError("本商品最多保留120组记录")
     record=dict(method=method,price=price,n=n,yes=yes,note=note,comparable=body.get("comparable") is True,at=timestamp())
+    for flag in ("stockout", "is_simulated"):
+        if flag in body:
+            if type(body[flag]) is not bool:
+                raise ValueError("缺货和模拟标记须为 true 或 false")
+            record[flag] = body[flag]
     if method=="reservation" and body.get("booked") not in (None,""):
         booked=number(body["booked"],"已登记人数",True)
         if booked>yes:
