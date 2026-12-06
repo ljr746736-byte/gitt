@@ -16,7 +16,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 UNIT = "pricepilot-managed.service"
 ROOT = Path("/opt/pricepilot-managed")
 CREDENTIAL = Path("/etc/pricepilot-managed/OPENAI_API_KEY")
-PROMPT = "想试卖一款保温杯，第一天应记录哪两项数据？"
+PROMPT = "请用GPT回答：想试卖一款保温杯，第一天应记录哪两项数据？"
 
 
 def atomic_write(target, value):
@@ -61,7 +61,7 @@ def test_gateway():
             answer = json.load(resp).get("value", {})
     except HTTPError as error:
         raise RuntimeError(f"东京定价服务返回 HTTP {error.code}。") from None
-    if not isinstance(answer, dict) or not answer.get("model") or not isinstance(answer.get("changes"), list):
+    if not isinstance(answer, dict) or not answer.get("model") or not isinstance(answer.get("changes"), list) or str(answer["model"]).lower().startswith("deepseek"):
         raise RuntimeError("东京服务返回的数据未通过定价对话检查。")
     return answer["model"]
 
