@@ -68,11 +68,11 @@ def main():
     if gh and "--publish" in sys.argv:
         tag = f"android-v{version}"
         metadata = json.loads(subprocess.check_output(
-            [gh, "release", "view", tag, "-R", REPO, "--json", "isDraft,assets,databaseId"], text=True))
+            [gh, "release", "view", tag, "-R", REPO, "--json", "isDraft,assets,apiUrl"], text=True))
         if not metadata["isDraft"]:
             raise SystemExit("该版本不是待发布草稿，已保留本机签好的 APK。")
         subprocess.run([gh, "release", "upload", tag, str(signed), "-R", REPO, "--clobber"], check=True)
-        remote = json.loads(subprocess.check_output([gh, "api", f"repos/{REPO}/releases/{metadata['databaseId']}"], text=True))
+        remote = json.loads(subprocess.check_output([gh, "api", metadata["apiUrl"]], text=True))
         if not any(a["name"] == signed.name and a.get("digest") == "sha256:"+hashlib.sha256(signed.read_bytes()).hexdigest()
                    for a in remote["assets"]):
             raise SystemExit("上传摘要尚未核对成功，发布仍为草稿。")
