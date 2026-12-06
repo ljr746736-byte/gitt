@@ -51,4 +51,8 @@ def main():
     shutil.copyfile(root/"frontend/ui-v1.html",app/"frontend/ui-v1.html")
 
 if __name__=="__main__":
+    import subprocess
+    import sys
+    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_windows_branding.py", "-v"],
+                   cwd=Path(__file__).resolve().parents[1], check=True)
     main()
